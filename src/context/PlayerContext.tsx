@@ -102,7 +102,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   // Load the current track when it changes.
   useEffect(() => {
     if (!current) {
-      if (loadedPath.current) {
+      if (loadedPath.current || audio.getAttribute("src")) {
         audio.pause();
         audio.removeAttribute("src");
         audio.load();
@@ -281,10 +281,14 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   );
 
   const removeFromQueue = useCallback((i: number) => {
-    const { index: cur } = stateRef.current;
-    setQueue((q) => q.filter((_, k) => k !== i));
+    const { index: cur, queue: q } = stateRef.current;
+    setQueue(q.filter((_, k) => k !== i));
     if (i < cur) setIndex(cur - 1);
-    else if (i === cur) loadedPath.current = null;
+    else if (i === cur) {
+      // The next song moves into the current slot; removing the last song stops playback.
+      loadedPath.current = null;
+      if (cur >= q.length - 1) setIndex(-1);
+    }
   }, []);
 
   const jumpTo = useCallback(

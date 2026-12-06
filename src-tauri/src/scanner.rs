@@ -95,7 +95,10 @@ pub fn scan(
         ..Default::default()
     };
 
-    let tx = conn.transaction()?;
+    // Tags are read outside of any transaction and written in small batches so the database
+    // write lock is only held briefly; other commands (play counts, tag edits, downloads)
+    // can write while a long scan is running.
+    let mut pending: Vec<db::SongMeta> = Vec::with_capacity(WRITE_BATCH);
     for (i, file) in files.iter().enumerate() {
         let path_str = file.to_string_lossy().into_owned();
         seen.insert(path_str.clone());
@@ -108,12 +111,14 @@ pub fn scan(
                 .entry(dir.clone())
                 .or_insert_with(|| tags::find_folder_cover(&dir))
                 .clone();
-            let meta = tags::read_song_meta(file, covers_dir, folder_cover);
-            db::upsert_song(&tx, &meta)?;
+            pending.push(tags::read_song_meta(file, covers_dir, folder_cover));
             if existing.is_some() {
                 summary.updated += 1;
             } else {
                 summary.added += 1;
+            }
+            if pending.len() >= WRITE_BATCH {
+                write_batch(conn, &mut pending)?;
             }
         }
         if i % 25 == 0 || i + 1 == files.len() {
@@ -122,14 +127,34 @@ pub fn scan(
             on_progress(&progress);
         }
     }
-    for path in known.keys() {
-        if !seen.contains(path) {
+    write_batch(conn, &mut pending)?;
+
+    let removed: Vec<&String> = known.keys().filter(|p| !seen.contains(*p)).collect();
+    for chunk in removed.chunks(WRITE_BATCH) {
+        let tx = conn.transaction()?;
+        for path in chunk {
             db::delete_by_path(&tx, path)?;
-            summary.removed += 1;
         }
+        tx.commit()?;
+    }
+    summary.removed = removed.len();
+    Ok(summary)
+}
+
+/// Number of songs written per database transaction during a scan.
+const WRITE_BATCH: usize = 100;
+
+fn write_batch(conn: &mut Connection, pending: &mut Vec<db::SongMeta>) -> AppResult<()> {
+    if pending.is_empty() {
+        return Ok(());
+    }
+    let tx = conn.transaction()?;
+    for meta in pending.iter() {
+        db::upsert_song(&tx, meta)?;
     }
     tx.commit()?;
-    Ok(summary)
+    pending.clear();
+    Ok(())
 }
 
 /// Re-reads a single file and updates its database row.
