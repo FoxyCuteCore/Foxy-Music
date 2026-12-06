@@ -155,3 +155,15 @@ vite.config.ts.timestamp-*
 .nx/cache
 .nx/workspace-data
 .nx/migrate-runs
+
+# Tauri / Foxy Music
+src-tauri/target/
+src-tauri/gen/schemas/
+dist-ssr
+.idea
+.DS_Store
+.vscode/*
+!.vscode/extensions.json
+*.keystore
+*.jks
+keystore.properties
