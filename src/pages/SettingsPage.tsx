@@ -82,11 +82,6 @@ export default function SettingsPage() {
     }
   };
 
-  const pickYtdlp = async () => {
-    const file = await open({ multiple: false, directory: false, title: "Locate yt-dlp" });
-    if (typeof file === "string") patch({ ytdlpPath: file });
-  };
-
   return (
     <>
       <PageHeader title="Settings" />
@@ -195,21 +190,6 @@ export default function SettingsPage() {
           <Equalizer value={settings.equalizer} onChange={(equalizer) => patch({ equalizer })} />
         </Box>
       </Section>
-
-      {!appInfo?.isMobile && (
-        <Section title="Downloads">
-          <Typography variant="body2" color="text.secondary" sx={{ mt: 1, mb: 2 }}>
-            Songs are downloaded directly from YouTube Music. If a download fails, Foxy Music can fall back to{" "}
-            <b>yt-dlp</b> {appInfo?.ytdlpAvailable ? "(detected ✓)" : "(not found)"}.
-          </Typography>
-          <Stack direction={{ xs: "column", sm: "row" }} sx={{ gap: 1 }}>
-            <TextField size="small" fullWidth label="yt-dlp path (optional)" value={settings.ytdlpPath ?? ""} onChange={(e) => patch({ ytdlpPath: e.target.value || null })} />
-            <Button variant="outlined" onClick={pickYtdlp}>
-              Browse
-            </Button>
-          </Stack>
-        </Section>
-      )}
 
       <Section title="About">
         <Typography variant="body1" sx={{ mt: 1 }}>

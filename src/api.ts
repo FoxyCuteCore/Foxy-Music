@@ -1,4 +1,7 @@
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
+import { downloadYoutubeAudio, resolveYoutubeAudio, searchYoutube } from "./youtube";
+export type { YtTrack } from "./youtube";
+import type { YtTrack } from "./youtube";
 
 export interface Song {
   id: number;
@@ -66,7 +69,6 @@ export interface Settings {
   resumePlayback: boolean;
   gapless: boolean;
   volume: number;
-  ytdlpPath: string | null;
   equalizer: EqualizerSettings;
 }
 
@@ -74,7 +76,6 @@ export interface AppInfo {
   version: string;
   platform: string;
   isMobile: boolean;
-  ytdlpAvailable: boolean;
   defaultMusicFolder: string | null;
 }
 
@@ -137,16 +138,6 @@ export interface PlaylistDetail {
   entries: PlaylistEntry[];
 }
 
-export interface YtTrack {
-  videoId: string;
-  title: string;
-  artists: string[];
-  album: string | null;
-  duration: string | null;
-  durationSeconds: number | null;
-  thumbnail: string | null;
-}
-
 export interface DownloadProgress {
   videoId: string;
   stage: "downloading" | "tagging" | "done" | "error";
@@ -176,6 +167,8 @@ export const api = {
   recordPlay: (id: number) => invoke<void>("record_play", { id }),
 
   getSongTags: (id: number) => invoke<TagInfo>("get_song_tags", { id }),
+  lookupGenre: (title: string, artist: string, album: string) =>
+    invoke<string>("lookup_genre", { title, artist, album }),
   updateSongTags: (id: number, tags: EditableTags, cover: CoverUpdate) =>
     invoke<Song>("update_song_tags", { id, tags, cover }),
 
@@ -190,8 +183,13 @@ export const api = {
     invoke<PlaylistInfo>("rename_playlist", { path, name }),
   deletePlaylist: (path: string) => invoke<void>("delete_playlist", { path }),
 
-  youtubeSearch: (query: string) => invoke<YtTrack[]>("youtube_search", { query }),
-  youtubeDownload: (track: YtTrack) => invoke<Song>("youtube_download", { track }),
+  youtubeSearch: (query: string) => searchYoutube(query),
+  youtubeLibraryTracks: (tracks: YtTrack[]) =>
+    invoke<Record<string, Song>>("youtube_library_tracks", { tracks }),
+  youtubeDownload: async (track: YtTrack) => {
+    const stream = await resolveYoutubeAudio(track.videoId);
+    return downloadYoutubeAudio<Song>(track, stream);
+  },
 };
 
 /** URL usable in <img>/<audio> for a local file (served by Tauri's asset protocol). */

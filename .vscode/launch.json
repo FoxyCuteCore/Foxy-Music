@@ -1,0 +1,24 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Windows: Run Tauri",
+      "type": "node-terminal",
+      "request": "launch",
+      "command": "npm run desktop:dev",
+      "cwd": "${workspaceFolder}"
+    },
+    {
+      "name": "Windows: Debug Tauri",
+      "type": "cppvsdbg",
+      "request": "launch",
+      "program": "${workspaceFolder}\\src-tauri\\target\\debug\\foxy-music.exe",
+      "args": [],
+      "stopAtEntry": false,
+      "cwd": "${workspaceFolder}",
+      "environment": [],
+      "console": "internalConsole",
+      "preLaunchTask": "Windows: Prepare Tauri debug"
+    }
+  ]
+}

@@ -30,6 +30,7 @@ log = "0.4.35"
 rusqlite = { version = "0.43.0", features = ["bundled"] }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-webpki-roots", "json", "stream", "http2"] }
 tokio = { version = "1.54.1", features = ["fs", "io-util"] }
+tauri-plugin-http = { version = "2.10.0", features = ["unsafe-headers"] }
 
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration

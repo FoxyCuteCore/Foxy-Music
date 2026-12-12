@@ -8,6 +8,14 @@
     "dialog:allow-open",
     "dialog:allow-message",
     "dialog:allow-ask",
-    "dialog:allow-confirm"
+    "dialog:allow-confirm",
+    {
+      "identifier": "http:default",
+      "allow": [
+        { "url": "https://www.youtube.com/*" },
+        { "url": "https://googlevideo.com/*" },
+        { "url": "https://*.googlevideo.com/*" }
+      ]
+    }
   ]
 }

@@ -45,8 +45,6 @@ pub struct Settings {
     pub resume_playback: bool,
     pub gapless: bool,
     pub volume: f32,
-    /// Optional path to a yt-dlp executable used for downloads on desktop.
-    pub ytdlp_path: Option<String>,
     pub equalizer: EqualizerSettings,
 }
 
@@ -60,7 +58,6 @@ impl Default for Settings {
             resume_playback: true,
             gapless: true,
             volume: 1.0,
-            ytdlp_path: None,
             equalizer: EqualizerSettings::default(),
         }
     }
@@ -79,7 +76,6 @@ impl Settings {
             self.theme_mode = "system".into();
         }
         self.music_folder = self.music_folder.filter(|f| !f.trim().is_empty());
-        self.ytdlp_path = self.ytdlp_path.filter(|f| !f.trim().is_empty());
         self
     }
 

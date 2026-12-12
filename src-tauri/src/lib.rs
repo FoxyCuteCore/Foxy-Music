@@ -2,6 +2,7 @@
 
 mod commands;
 mod db;
+mod deezer;
 mod error;
 mod playlists;
 mod scanner;
@@ -10,7 +11,7 @@ mod tags;
 mod youtube;
 
 use std::sync::Mutex;
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, AtomicU64};
 
 use tauri::Manager;
 
@@ -20,6 +21,7 @@ use commands::AppState;
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_http::init())
         .setup(|app| {
             let data_dir = app.path().app_data_dir()?;
             let config_dir = app.path().app_config_dir()?;
@@ -47,6 +49,8 @@ pub fn run() {
                 covers_dir,
                 http: youtube::http_client(),
                 scanning: AtomicBool::new(false),
+                youtube_downloads: Default::default(),
+                youtube_download_sequence: AtomicU64::new(0),
             });
             Ok(())
         })
@@ -65,6 +69,7 @@ pub fn run() {
             commands::get_home,
             commands::record_play,
             commands::get_song_tags,
+            commands::lookup_genre,
             commands::update_song_tags,
             commands::list_playlists,
             commands::get_playlist,
@@ -73,8 +78,11 @@ pub fn run() {
             commands::add_to_playlist,
             commands::rename_playlist,
             commands::delete_playlist,
-            commands::youtube_search,
-            commands::youtube_download,
+            commands::youtube_library_tracks,
+            commands::youtube_download_begin,
+            commands::youtube_download_chunk,
+            commands::youtube_download_finish,
+            commands::youtube_download_cancel,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

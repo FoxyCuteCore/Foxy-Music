@@ -2,7 +2,6 @@ import CheckCircleRounded from "@mui/icons-material/CheckCircleRounded";
 import CloseRounded from "@mui/icons-material/CloseRounded";
 import DownloadRounded from "@mui/icons-material/DownloadRounded";
 import ErrorOutlineRounded from "@mui/icons-material/ErrorOutlineRounded";
-import PlayArrowRounded from "@mui/icons-material/PlayArrowRounded";
 import SearchRounded from "@mui/icons-material/SearchRounded";
 import YouTube from "@mui/icons-material/YouTube";
 import { listen } from "@tauri-apps/api/event";
@@ -71,13 +70,14 @@ function LibraryResults({ query }: { query: string }) {
 }
 
 function YouTubeResults({ submitted }: { submitted: string }) {
-  const theme = useTheme();
-  const { notify, settings } = useApp();
+  const { notify, settings, libraryVersion } = useApp();
   const { playSongs } = usePlayer();
   const [results, setResults] = useState<YtTrack[] | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [downloads, setDownloads] = useState<Record<string, DownloadState>>({});
+  const [librarySongs, setLibrarySongs] = useState<Record<string, Song> | null>(null);
+  const [libraryError, setLibraryError] = useState<string | null>(null);
 
   useEffect(() => {
     const un = listen<DownloadProgress>("download-progress", (e) =>
@@ -101,11 +101,26 @@ function YouTubeResults({ submitted }: { submitted: string }) {
     };
   }, [submitted]);
 
+  useEffect(() => {
+    let cancelled = false;
+    setLibrarySongs(null);
+    setLibraryError(null);
+    if (results && settings?.musicFolder) {
+      api.youtubeLibraryTracks(results)
+        .then((songs) => !cancelled && setLibrarySongs(songs))
+        .catch((e) => !cancelled && setLibraryError(`Unable to check your library: ${errorMessage(e)}`));
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [results, libraryVersion, settings?.musicFolder]);
+
   const download = async (t: YtTrack) => {
     setDownloads((d) => ({ ...d, [t.videoId]: { progress: null } }));
     try {
       const song = await api.youtubeDownload(t);
       setDownloads((d) => ({ ...d, [t.videoId]: { ...d[t.videoId], song } }));
+      setLibrarySongs((songs) => songs ? { ...songs, [t.videoId]: song } : null);
       notify(`Downloaded “${song.title}” to ${song.albumArtist}/${song.album}`, "success");
     } catch (e) {
       const msg = errorMessage(e);
@@ -126,27 +141,29 @@ function YouTubeResults({ submitted }: { submitted: string }) {
     );
   if (loading) return <LoadingState />;
   if (error) return <Alert severity="error">{error}</Alert>;
+  if (libraryError) return <Alert severity="error">{libraryError}</Alert>;
   if (!results?.length) return <EmptyState icon={SearchRounded} title="No results" />;
 
   return (
     <List disablePadding>
       {results.map((t) => {
         const state = downloads[t.videoId];
+        const song = librarySongs ? librarySongs[t.videoId] : state?.song;
         const p = state?.progress;
-        const busy = !!state && !state.song && !state.error;
+        const busy = !!state && !song && !state.song && !state.error;
         const pct = p && p.total ? (p.downloaded / p.total) * 100 : undefined;
         let action;
-        if (state?.song) {
+        if (song) {
           action = (
-            <Tooltip title="Play">
-              <IconButton onClick={() => playSongs([state.song!])} sx={{ color: theme.m3.primary }} aria-label="Play downloaded song">
-                <PlayArrowRounded />
+            <Tooltip title="Already in library · Play">
+              <IconButton onClick={() => playSongs([song])} color="success" aria-label={`Already in library: ${t.title}. Play`}>
+                <CheckCircleRounded />
               </IconButton>
             </Tooltip>
           );
-        } else if (busy) {
+        } else if (busy || !librarySongs) {
           action = (
-            <Tooltip title={p?.stage === "tagging" ? "Saving tags…" : pct != null ? `${Math.round(pct)}%` : "Starting…"}>
+            <Tooltip title={!librarySongs ? "Checking library…" : p?.stage === "tagging" ? "Saving tags…" : pct != null ? `${Math.round(pct)}%` : "Starting…"}>
               <Box sx={{ position: "relative", display: "grid", placeItems: "center", width: 40, height: 40 }}>
                 <CircularProgress size={28} variant={pct == null || p?.stage === "tagging" ? "indeterminate" : "determinate"} value={pct} />
               </Box>
@@ -169,7 +186,6 @@ function YouTubeResults({ submitted }: { submitted: string }) {
               secondary={[t.artists.join(", "), t.album, t.duration].filter(Boolean).join(" • ")}
               slotProps={{ primary: { noWrap: true }, secondary: { noWrap: true } }}
             />
-            {state?.song && <CheckCircleRounded color="success" fontSize="small" />}
           </ListItem>
         );
       })}

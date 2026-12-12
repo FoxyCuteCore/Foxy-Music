@@ -183,7 +183,11 @@ pub fn init(conn: &Connection) -> AppResult<()> {
          );
          CREATE INDEX IF NOT EXISTS idx_songs_album ON songs(album, album_artist);
          CREATE INDEX IF NOT EXISTS idx_songs_artist ON songs(artist);
-         CREATE INDEX IF NOT EXISTS idx_songs_genre ON songs(genre);",
+         CREATE INDEX IF NOT EXISTS idx_songs_genre ON songs(genre);
+         CREATE TABLE IF NOT EXISTS youtube_sources (
+             video_id TEXT PRIMARY KEY,
+             song_id INTEGER NOT NULL REFERENCES songs(id) ON DELETE CASCADE
+         );",
     )?;
     Ok(())
 }
@@ -299,6 +303,50 @@ pub fn get_song_by_path(conn: &Connection, path: &str) -> AppResult<Option<Song>
         .query_row(
             &format!("SELECT {SONG_COLUMNS} FROM songs WHERE path = ?1"),
             params![path],
+            song_from_row,
+        )
+        .optional()?)
+}
+
+pub fn set_youtube_source(conn: &Connection, video_id: &str, song_id: i64) -> AppResult<()> {
+    conn.execute(
+        "INSERT INTO youtube_sources (video_id, song_id) VALUES (?1, ?2)
+         ON CONFLICT(video_id) DO UPDATE SET song_id = excluded.song_id",
+        params![video_id, song_id],
+    )?;
+    Ok(())
+}
+
+pub fn get_song_by_youtube_id(conn: &Connection, video_id: &str) -> AppResult<Option<Song>> {
+    Ok(conn
+        .query_row(
+            &format!(
+                "SELECT {SONG_COLUMNS} FROM songs
+                 WHERE id = (SELECT song_id FROM youtube_sources WHERE video_id = ?1)"
+            ),
+            params![video_id],
+            song_from_row,
+        )
+        .optional()?)
+}
+
+pub fn get_song_by_metadata(
+    conn: &Connection,
+    title: &str,
+    artist: &str,
+    album_artist: &str,
+    album: Option<&str>,
+) -> AppResult<Option<Song>> {
+    Ok(conn
+        .query_row(
+            &format!(
+                "SELECT {SONG_COLUMNS} FROM songs
+                 WHERE title = ?1 COLLATE NOCASE
+                   AND (artist = ?2 COLLATE NOCASE OR album_artist = ?3 COLLATE NOCASE)
+                   AND (?4 IS NULL OR album = ?4 COLLATE NOCASE)
+                 ORDER BY id LIMIT 1"
+            ),
+            params![title, artist, album_artist, album],
             song_from_row,
         )
         .optional()?)

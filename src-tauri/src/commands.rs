@@ -1,20 +1,23 @@
 //! Tauri commands exposed to the (shared desktop + mobile) frontend.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, Ordering};
 
 use rusqlite::Connection;
 use serde::Serialize;
+use tauri::ipc::{InvokeBody, Request};
 use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::db::{self, Album, Genre, HomeData, Song, SongQuery};
+use crate::deezer;
 use crate::error::{AppError, AppResult};
 use crate::playlists::{self, PlaylistInfo, PlaylistTrack};
 use crate::scanner::{self, ScanSummary};
 use crate::settings::{self, Settings};
 use crate::tags::{self, CoverUpdate, EditableTags, TagInfo};
-use crate::youtube::{self, YtTrack};
+use crate::youtube::{self, AudioStream, PendingDownload, YtTrack};
 
 pub struct AppState {
     pub db: Mutex<Connection>,
@@ -24,6 +27,8 @@ pub struct AppState {
     pub covers_dir: PathBuf,
     pub http: reqwest::Client,
     pub scanning: AtomicBool,
+    pub youtube_downloads: Mutex<HashMap<String, PendingDownload>>,
+    pub youtube_download_sequence: AtomicU64,
 }
 
 impl AppState {
@@ -60,18 +65,15 @@ pub struct AppInfo {
     pub version: String,
     pub platform: String,
     pub is_mobile: bool,
-    pub ytdlp_available: bool,
     pub default_music_folder: Option<String>,
 }
 
 #[tauri::command]
-pub async fn get_app_info(app: AppHandle, state: State<'_, AppState>) -> AppResult<AppInfo> {
-    let s = state.settings();
+pub async fn get_app_info(app: AppHandle) -> AppResult<AppInfo> {
     Ok(AppInfo {
         version: app.package_info().version.to_string(),
         platform: std::env::consts::OS.to_string(),
         is_mobile: cfg!(mobile),
-        ytdlp_available: youtube::find_ytdlp(s.ytdlp_path.as_deref()).is_some(),
         default_music_folder: if cfg!(target_os = "android") {
             Some("/storage/emulated/0/Music".into())
         } else {
@@ -214,6 +216,16 @@ pub async fn get_song_tags(state: State<'_, AppState>, id: i64) -> AppResult<Tag
     tauri::async_runtime::spawn_blocking(move || tags::read_tags(&path))
         .await
         .map_err(|e| AppError::msg(e.to_string()))?
+}
+
+#[tauri::command]
+pub async fn lookup_genre(
+    state: State<'_, AppState>,
+    title: String,
+    artist: String,
+    album: String,
+) -> AppResult<String> {
+    deezer::lookup_genre(&state.http, &title, &artist, &album).await
 }
 
 #[tauri::command]
@@ -372,49 +384,150 @@ pub async fn delete_playlist(state: State<'_, AppState>, path: String) -> AppRes
     playlists::delete_playlist(&root, Path::new(&path))
 }
 
-#[tauri::command]
-pub async fn youtube_search(state: State<'_, AppState>, query: String) -> AppResult<Vec<YtTrack>> {
-    youtube::search(&state.http, &query).await
+fn download_progress(app: &AppHandle, video_id: &str, stage: &str, downloaded: u64, total: u64) {
+    let _ = app.emit(
+        "download-progress",
+        youtube::DownloadProgress {
+            video_id: video_id.into(),
+            stage: stage.into(),
+            downloaded,
+            total,
+            message: None,
+        },
+    );
 }
 
 #[tauri::command]
-pub async fn youtube_download(
+pub async fn youtube_library_tracks(
+    state: State<'_, AppState>,
+    tracks: Vec<YtTrack>,
+) -> AppResult<HashMap<String, Song>> {
+    let root = state.music_root()?;
+    state.with_db(|conn| youtube::library_tracks(conn, &root, &tracks))
+}
+
+#[tauri::command]
+pub async fn youtube_download_begin(
     app: AppHandle,
     state: State<'_, AppState>,
     track: YtTrack,
-) -> AppResult<Song> {
+    stream: AudioStream,
+) -> AppResult<String> {
     let root = state.music_root()?;
-    let ytdlp = youtube::find_ytdlp(state.settings().ytdlp_path.as_deref());
-    let handle = app.clone();
-    let progress = move |p: youtube::DownloadProgress| {
-        let _ = handle.emit("download-progress", p);
+    let pending = youtube::prepare_download(&root, &track, &stream).await?;
+    let sequence = state.youtube_download_sequence.fetch_add(1, Ordering::Relaxed);
+    let session_id = format!("{}-{sequence}", track.video_id);
+    state
+        .youtube_downloads
+        .lock()
+        .map_err(|_| AppError::msg("YouTube download state is unavailable"))?
+        .insert(session_id.clone(), pending);
+    download_progress(
+        &app,
+        &track.video_id,
+        "downloading",
+        0,
+        stream.content_length.unwrap_or(0),
+    );
+    Ok(session_id)
+}
+
+#[tauri::command]
+pub async fn youtube_download_chunk(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    request: Request<'_>,
+) -> AppResult<u64> {
+    let session_id = request
+        .headers()
+        .get("x-youtube-download-session")
+        .and_then(|value| value.to_str().ok())
+        .ok_or_else(|| AppError::msg("Missing YouTube download session"))?;
+    let bytes = match request.body() {
+        InvokeBody::Raw(bytes) => bytes.clone(),
+        InvokeBody::Json(value) => serde_json::from_value::<Vec<u8>>(value.clone())?,
     };
-    let result = youtube::download(&state.http, &root, &track, ytdlp, &progress).await;
-    let path = match result {
-        Ok(p) => p,
-        Err(e) => {
-            progress(youtube::DownloadProgress {
-                video_id: track.video_id.clone(),
-                stage: "error".into(),
-                downloaded: 0,
-                total: 0,
-                message: Some(e.to_string()),
-            });
-            return Err(e);
+    let pending = state
+        .youtube_downloads
+        .lock()
+        .map_err(|_| AppError::msg("YouTube download state is unavailable"))?
+        .get(session_id)
+        .cloned()
+        .ok_or_else(|| AppError::msg("YouTube download session not found"))?;
+    let downloaded = youtube::append_download(&pending, &bytes).await?;
+    download_progress(
+        &app,
+        &pending.track.video_id,
+        "downloading",
+        downloaded,
+        pending.total,
+    );
+    Ok(downloaded)
+}
+
+#[tauri::command]
+pub async fn youtube_download_finish(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    session_id: String,
+) -> AppResult<Song> {
+    let pending = state
+        .youtube_downloads
+        .lock()
+        .map_err(|_| AppError::msg("YouTube download state is unavailable"))?
+        .remove(&session_id)
+        .ok_or_else(|| AppError::msg("YouTube download session not found"))?;
+    let video_id = pending.track.video_id.clone();
+    download_progress(&app, &pending.track.video_id, "tagging", 0, pending.total);
+    let track = &pending.track;
+    let genre = deezer::lookup_genre(
+        &state.http,
+        &track.title,
+        track.artists.first().map_or("", String::as_str),
+        track.album.as_deref().unwrap_or_default(),
+    )
+    .await
+    .unwrap_or_else(|error| {
+        log::warn!("Downloading without a Deezer genre: {error}");
+        String::new()
+    });
+    let path = match youtube::finalize_download(&state.http, &pending, &genre).await {
+        Ok(path) => path,
+        Err(error) => {
+            let _ = youtube::cancel_download(pending).await;
+            let _ = app.emit(
+                "download-progress",
+                youtube::DownloadProgress {
+                    video_id: video_id.clone(),
+                    stage: "error".into(),
+                    downloaded: 0,
+                    total: 0,
+                    message: Some(error.to_string()),
+                },
+            );
+            return Err(error);
         }
     };
-    let song = state.with_db(|c| {
-        scanner::rescan_file(c, &path, &state.covers_dir)?;
-        db::get_song_by_path(c, &path.to_string_lossy())?
-            .ok_or_else(|| AppError::msg("Downloaded song could not be added to the library"))
+    let song = state.with_db(|conn| {
+        youtube::import_download(conn, &path, &state.covers_dir, track, &genre)
     })?;
-    progress(youtube::DownloadProgress {
-        video_id: track.video_id.clone(),
-        stage: "done".into(),
-        downloaded: 0,
-        total: 0,
-        message: None,
-    });
+    download_progress(&app, &video_id, "done", 0, 0);
     let _ = app.emit("library-changed", ());
     Ok(song)
+}
+
+#[tauri::command]
+pub async fn youtube_download_cancel(
+    state: State<'_, AppState>,
+    session_id: String,
+) -> AppResult<()> {
+    let pending = state
+        .youtube_downloads
+        .lock()
+        .map_err(|_| AppError::msg("YouTube download state is unavailable"))?
+        .remove(&session_id);
+    if let Some(pending) = pending {
+        youtube::cancel_download(pending).await?;
+    }
+    Ok(())
 }

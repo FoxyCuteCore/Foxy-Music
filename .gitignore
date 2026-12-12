@@ -164,6 +164,8 @@ dist-ssr
 .DS_Store
 .vscode/*
 !.vscode/extensions.json
+!.vscode/launch.json
+!.vscode/tasks.json
 *.keystore
 *.jks
 keystore.properties
