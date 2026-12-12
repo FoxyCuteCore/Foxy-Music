@@ -26,6 +26,7 @@ import { useApp } from "../context/AppContext";
 import MiniPlayer from "./MiniPlayer";
 import { isActive, NAV_ITEMS } from "./navigation";
 import NowPlaying from "./NowPlaying";
+import { QueueDock, QueueToggle } from "./PlaybackQueue";
 
 function Logo({ size = 40 }: { size?: number }) {
   return <Box component="img" src="/logo.svg" alt="" sx={{ width: size, height: size, display: "block" }} />;
@@ -83,7 +84,7 @@ function NavigationRail() {
       <Box sx={{ mb: 2 }}>
         <Logo />
       </Box>
-      {NAV_ITEMS.map((item) => {
+      {NAV_ITEMS.filter((item) => !item.mobileOnly).map((item) => {
         const active = isActive(item, pathname);
         const Icon = active ? item.activeIcon : item.icon;
         return (
@@ -226,15 +227,25 @@ export default function Layout({ children }: { children: ReactNode }) {
   const theme = useTheme();
   const desktop = useMediaQuery(theme.breakpoints.up("md"));
   const { pathname } = useLocation();
+  const navigate = useNavigate();
   const { scanning } = useApp();
   const [nowPlaying, setNowPlaying] = useState(false);
+  const [queueOpen, setQueueOpen] = useState(false);
+  const toggleQueue = () => setQueueOpen((open) => !open);
   const [drawer, setDrawer] = useState(false);
   const scroller = useRef<HTMLElement>(null);
   const closeNowPlaying = useCallback(() => setNowPlaying(false), []);
 
   useEffect(() => {
-    scroller.current?.scrollTo({ top: 0 });
+    if (pathname !== "/queue") scroller.current?.scrollTo({ top: 0 });
   }, [pathname]);
+
+  useEffect(() => {
+    if (desktop && pathname === "/queue") {
+      setQueueOpen(true);
+      navigate("/", { replace: true });
+    }
+  }, [desktop, pathname, navigate]);
 
   const title = [...NAV_ITEMS].reverse().find((i) => isActive(i, pathname))?.label ?? "Foxy Music";
 
@@ -279,11 +290,17 @@ export default function Layout({ children }: { children: ReactNode }) {
             <Box sx={{ maxWidth: 1400, mx: "auto" }}>{children}</Box>
           </Box>
         </Box>
+        {desktop && <QueueDock open={queueOpen} id="player-queue" />}
       </Box>
-      {!desktop && <Box sx={{ bgcolor: theme.m3.surfaceContainer, pt: 0.5 }}><MiniPlayer onExpand={() => setNowPlaying(true)} /></Box>}
-      {desktop ? <MiniPlayer onExpand={() => setNowPlaying(true)} /> : <MobileBottomBar />}
+      <Box sx={desktop ? undefined : { bgcolor: theme.m3.surfaceContainer, pt: 0.5 }}>
+        <MiniPlayer
+          onExpand={() => setNowPlaying(true)}
+          queueToggle={<QueueToggle open={queueOpen} onToggle={toggleQueue} controls="player-queue" />}
+        />
+      </Box>
+      {!desktop && <MobileBottomBar />}
       {!desktop && <NavDrawer open={drawer} onClose={() => setDrawer(false)} />}
-      <NowPlaying open={nowPlaying} onClose={closeNowPlaying} />
+      <NowPlaying open={nowPlaying} onClose={closeNowPlaying} queueOpen={queueOpen} onToggleQueue={toggleQueue} />
     </Box>
   );
 }

@@ -30,6 +30,7 @@ import LoadingState from "../components/LoadingState";
 import SongList from "../components/SongList";
 import { useApp, useLibraryData } from "../context/AppContext";
 import { usePlayer } from "../context/PlayerContext";
+import { collectionName } from "../utils/format";
 
 type TabId = "youtube" | "library";
 
@@ -121,7 +122,7 @@ function YouTubeResults({ submitted }: { submitted: string }) {
       const song = await api.youtubeDownload(t);
       setDownloads((d) => ({ ...d, [t.videoId]: { ...d[t.videoId], song } }));
       setLibrarySongs((songs) => songs ? { ...songs, [t.videoId]: song } : null);
-      notify(`Downloaded “${song.title}” to ${song.albumArtist}/${song.album}`, "success");
+      notify(`Downloaded “${song.title}” to your library`, "success");
     } catch (e) {
       const msg = errorMessage(e);
       setDownloads((d) => ({ ...d, [t.videoId]: { ...d[t.videoId], error: msg } }));
@@ -183,7 +184,7 @@ function YouTubeResults({ submitted }: { submitted: string }) {
             <CoverArt path={t.thumbnail} size={56} />
             <ListItemText
               primary={t.title}
-              secondary={[t.artists.join(", "), t.album, t.duration].filter(Boolean).join(" • ")}
+              secondary={[t.artists.join(", "), t.album && collectionName(t.album), t.duration].filter(Boolean).join(" • ")}
               slotProps={{ primary: { noWrap: true }, secondary: { noWrap: true } }}
             />
           </ListItem>

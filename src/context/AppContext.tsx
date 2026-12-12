@@ -179,13 +179,20 @@ export function useLibraryData<T>(loader: () => Promise<T>, deps: unknown[] = []
   const { libraryVersion, notify } = useApp();
   const [data, setData] = useState<T | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
+    setError(null);
     loader()
       .then((d) => !cancelled && setData(d))
-      .catch((e) => !cancelled && notify(errorMessage(e), "error"))
+      .catch((e) => {
+        if (cancelled) return;
+        const message = errorMessage(e);
+        setError(message);
+        notify(message, "error");
+      })
       .finally(() => !cancelled && setLoading(false));
     return () => {
       cancelled = true;
@@ -193,5 +200,5 @@ export function useLibraryData<T>(loader: () => Promise<T>, deps: unknown[] = []
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [libraryVersion, reloadKey, ...deps]);
   const reload = useCallback(() => setReloadKey((k) => k + 1), []);
-  return { data, loading, reload, setData };
+  return { data, loading, error, reload, setData };
 }

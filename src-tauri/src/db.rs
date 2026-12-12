@@ -8,8 +8,10 @@ use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use rusqlite::{Connection, OptionalExtension, Row, params};
+use rusqlite::functions::FunctionFlags;
 use serde::{Deserialize, Serialize};
 
+use crate::collection::{collection_key, collection_name};
 use crate::error::AppResult;
 
 /// Metadata extracted from an audio file (everything except library statistics).
@@ -156,6 +158,15 @@ pub fn open(path: &Path) -> AppResult<Connection> {
 
 pub fn init(conn: &Connection) -> AppResult<()> {
     conn.busy_timeout(std::time::Duration::from_secs(10))?;
+    let flags = FunctionFlags::SQLITE_UTF8
+        | FunctionFlags::SQLITE_DETERMINISTIC
+        | FunctionFlags::SQLITE_INNOCUOUS;
+    conn.create_scalar_function("collection_name", 1, flags, |ctx| {
+        Ok(collection_name(ctx.get_raw(0).as_str()?))
+    })?;
+    conn.create_scalar_function("collection_key", 1, flags, |ctx| {
+        Ok(collection_key(ctx.get_raw(0).as_str()?))
+    })?;
     conn.execute_batch(
         "PRAGMA journal_mode = WAL;
          PRAGMA foreign_keys = ON;
@@ -181,14 +192,26 @@ pub fn init(conn: &Connection) -> AppResult<()> {
              play_count    INTEGER NOT NULL DEFAULT 0,
              last_played   INTEGER
          );
-         CREATE INDEX IF NOT EXISTS idx_songs_album ON songs(album, album_artist);
          CREATE INDEX IF NOT EXISTS idx_songs_artist ON songs(artist);
-         CREATE INDEX IF NOT EXISTS idx_songs_genre ON songs(genre);
          CREATE TABLE IF NOT EXISTS youtube_sources (
              video_id TEXT PRIMARY KEY,
              song_id INTEGER NOT NULL REFERENCES songs(id) ON DELETE CASCADE
          );",
     )?;
+    let version: i64 = conn.pragma_query_value(None, "user_version", |r| r.get(0))?;
+    if version == 0 {
+        let tx = conn.unchecked_transaction()?;
+        tx.execute_batch(
+            "UPDATE songs SET album = collection_name(album), genre = collection_name(genre)
+             WHERE album != collection_name(album) OR genre != collection_name(genre);
+             DROP INDEX IF EXISTS idx_songs_album;
+             DROP INDEX IF EXISTS idx_songs_genre;
+             CREATE INDEX idx_songs_album ON songs(collection_key(album), collection_key(album_artist));
+             CREATE INDEX idx_songs_genre ON songs(collection_key(genre));
+             PRAGMA user_version = 1;",
+        )?;
+        tx.commit()?;
+    }
     Ok(())
 }
 
@@ -211,9 +234,9 @@ pub fn upsert_song(conn: &Connection, meta: &SongMeta) -> AppResult<i64> {
             meta.path,
             meta.title,
             meta.artist,
-            meta.album,
+            collection_name(&meta.album),
             meta.album_artist,
-            meta.genre,
+            collection_name(&meta.genre),
             meta.year,
             meta.track_number,
             meta.disc_number,
@@ -274,8 +297,9 @@ pub fn get_songs(conn: &Connection, query: &SongQuery) -> AppResult<Vec<Song>> {
             &format!(
                 "SELECT {SONG_COLUMNS} FROM songs
                  WHERE title LIKE ?1 ESCAPE '\\' OR artist LIKE ?1 ESCAPE '\\'
-                    OR album LIKE ?1 ESCAPE '\\' OR album_artist LIKE ?1 ESCAPE '\\'
-                    OR genre LIKE ?1 ESCAPE '\\'
+                    OR collection_key(album) LIKE collection_key(?1) ESCAPE '\\'
+                    OR collection_key(album_artist) LIKE collection_key(?1) ESCAPE '\\'
+                    OR collection_key(genre) LIKE collection_key(?1) ESCAPE '\\'
                  ORDER BY {order} LIMIT ?2"
             ),
             params![like_pattern(search), limit],
@@ -342,11 +366,11 @@ pub fn get_song_by_metadata(
             &format!(
                 "SELECT {SONG_COLUMNS} FROM songs
                  WHERE title = ?1 COLLATE NOCASE
-                   AND (artist = ?2 COLLATE NOCASE OR album_artist = ?3 COLLATE NOCASE)
-                   AND (?4 IS NULL OR album = ?4 COLLATE NOCASE)
+                   AND (artist = ?2 COLLATE NOCASE OR collection_key(album_artist) = collection_key(?3))
+                   AND (?4 IS NULL OR collection_key(album) = ?4)
                  ORDER BY id LIMIT 1"
             ),
-            params![title, artist, album_artist, album],
+            params![title, artist, album_artist, album.map(collection_key)],
             song_from_row,
         )
         .optional()?)
@@ -363,15 +387,17 @@ pub fn get_songs_by_ids(conn: &Connection, ids: &[i64]) -> AppResult<Vec<Song>> 
 }
 
 const ALBUM_SELECT: &str = "SELECT album, album_artist, MAX(year), COUNT(*), SUM(duration), MAX(cover_path) FROM songs";
+const ALBUM_GROUP: &str = "GROUP BY collection_key(album), collection_key(album_artist)";
 
 pub fn get_albums(conn: &Connection, search: Option<&str>) -> AppResult<Vec<Album>> {
     let search = search.map(str::trim).filter(|s| !s.is_empty());
     let sql = match search {
         Some(_) => format!(
-            "{ALBUM_SELECT} WHERE album LIKE ?1 ESCAPE '\\' OR album_artist LIKE ?1 ESCAPE '\\'
-             GROUP BY album, album_artist ORDER BY album COLLATE NOCASE"
+            "{ALBUM_SELECT} WHERE collection_key(album) LIKE collection_key(?1) ESCAPE '\\'
+             OR collection_key(album_artist) LIKE collection_key(?1) ESCAPE '\\'
+             {ALBUM_GROUP} ORDER BY album COLLATE NOCASE"
         ),
-        None => format!("{ALBUM_SELECT} GROUP BY album, album_artist ORDER BY album COLLATE NOCASE"),
+        None => format!("{ALBUM_SELECT} {ALBUM_GROUP} ORDER BY album COLLATE NOCASE"),
     };
     let mut stmt = conn.prepare(&sql)?;
     let rows = match search {
@@ -385,17 +411,17 @@ pub fn get_album_songs(conn: &Connection, album: &str, album_artist: &str) -> Ap
     query_songs(
         conn,
         &format!(
-            "SELECT {SONG_COLUMNS} FROM songs WHERE album = ?1 AND album_artist = ?2
+            "SELECT {SONG_COLUMNS} FROM songs WHERE collection_key(album) = ?1 AND collection_key(album_artist) = ?2
              ORDER BY disc_number, track_number, title COLLATE NOCASE"
         ),
-        params![album, album_artist],
+        params![collection_key(album), collection_key(album_artist)],
     )
 }
 
 pub fn get_genres(conn: &Connection) -> AppResult<Vec<Genre>> {
     let mut stmt = conn.prepare(
-        "SELECT genre, COUNT(*), COUNT(DISTINCT album || char(0) || album_artist), MAX(cover_path)
-         FROM songs WHERE genre != '' GROUP BY genre ORDER BY genre COLLATE NOCASE",
+        "SELECT genre, COUNT(*), COUNT(DISTINCT collection_key(album) || char(0) || collection_key(album_artist)), MAX(cover_path)
+         FROM songs WHERE genre != '' GROUP BY collection_key(genre) ORDER BY genre COLLATE NOCASE",
     )?;
     let rows = stmt.query_map([], |r| {
         Ok(Genre {
@@ -412,10 +438,10 @@ pub fn get_genre_songs(conn: &Connection, genre: &str) -> AppResult<Vec<Song>> {
     query_songs(
         conn,
         &format!(
-            "SELECT {SONG_COLUMNS} FROM songs WHERE genre = ?1
+            "SELECT {SONG_COLUMNS} FROM songs WHERE collection_key(genre) = ?1
              ORDER BY artist COLLATE NOCASE, album COLLATE NOCASE, disc_number, track_number"
         ),
-        params![genre],
+        params![collection_key(genre)],
     )
 }
 
@@ -439,8 +465,8 @@ pub fn get_home(conn: &Connection) -> AppResult<HomeData> {
              WHERE play_count <= 2 AND (
                  artist IN (SELECT artist FROM songs WHERE play_count > 0
                             GROUP BY artist ORDER BY SUM(play_count) DESC LIMIT 5)
-                 OR (genre != '' AND genre IN (SELECT genre FROM songs WHERE play_count > 0 AND genre != ''
-                            GROUP BY genre ORDER BY SUM(play_count) DESC LIMIT 3)))
+                 OR (genre != '' AND collection_key(genre) IN (SELECT collection_key(genre) FROM songs WHERE play_count > 0 AND genre != ''
+                            GROUP BY collection_key(genre) ORDER BY SUM(play_count) DESC LIMIT 3)))
              ORDER BY RANDOM() LIMIT 20"
         ),
         [],
@@ -482,7 +508,7 @@ pub fn get_home(conn: &Connection) -> AppResult<HomeData> {
         [],
     )?;
     let mut stmt = conn.prepare(&format!(
-        "{ALBUM_SELECT} GROUP BY album, album_artist ORDER BY RANDOM() LIMIT 12"
+        "{ALBUM_SELECT} {ALBUM_GROUP} ORDER BY RANDOM() LIMIT 12"
     ))?;
     let albums_to_explore = stmt
         .query_map([], album_from_row)?
@@ -528,10 +554,12 @@ mod tests {
         let conn = memory_db();
         let id = upsert_song(&conn, &meta("/m/a.mp3", "A", "X", "Al", "Rock", 1)).unwrap();
         record_play(&conn, id).unwrap();
-        let id2 = upsert_song(&conn, &meta("/m/a.mp3", "A2", "X", "Al", "Rock", 1)).unwrap();
+        let id2 = upsert_song(&conn, &meta("/m/a.mp3", "A2", "X", "b SIDE", "ALT rock", 1)).unwrap();
         assert_eq!(id, id2);
         let song = get_song(&conn, id).unwrap().unwrap();
         assert_eq!(song.meta.title, "A2");
+        assert_eq!(song.meta.album, "B Side");
+        assert_eq!(song.meta.genre, "Alt Rock");
         assert_eq!(song.play_count, 1);
         assert!(song.last_played.is_some());
     }
@@ -567,6 +595,51 @@ mod tests {
         assert_eq!(home.total_songs, 4);
         assert_eq!(home.suggested.len(), 4);
         assert!(home.most_played.is_empty());
+    }
+
+    #[test]
+    fn case_variants_share_collections_but_not_across_album_artists() {
+        let conn = memory_db();
+        let first = meta("a", "mY sONG", "aRtIst", "l'ÉTÉ (AFTER-HOURS)", "sYnTh/pOP", 1);
+        let id = upsert_song(&conn, &first).unwrap();
+        upsert_song(&conn, &meta("b", "B", "ARTIST", "L'été (after-hours)", "Synth/POP", 2)).unwrap();
+        upsert_song(&conn, &meta("c", "C", "Other", "L'ÉTÉ (AFTER-HOURS)", "SYNTH/pop", 1)).unwrap();
+
+        let stored = get_song(&conn, id).unwrap().unwrap().meta;
+        assert_eq!((stored.album.as_str(), stored.genre.as_str()), ("L'été (After-Hours)", "Synth/Pop"));
+        assert_eq!((stored.artist, stored.title), (first.artist, first.title));
+        let albums = get_albums(&conn, Some("éTé")).unwrap();
+        assert_eq!(albums.len(), 2);
+        assert_eq!(get_home(&conn).unwrap().albums_to_explore.len(), 2);
+        assert_eq!(get_album_songs(&conn, "L'Été (AFTER-Hours)", "artist").unwrap().len(), 2);
+        let genres = get_genres(&conn).unwrap();
+        assert_eq!(genres.len(), 1);
+        assert_eq!((genres[0].song_count, genres[0].album_count), (3, 2));
+        assert_eq!(get_genre_songs(&conn, "synth/pop").unwrap().len(), 3);
+        let q = SongQuery { search: Some("TÉ (".into()), ..Default::default() };
+        assert_eq!(get_songs(&conn, &q).unwrap().len(), 3);
+    }
+
+    #[test]
+    fn migrates_old_names_without_losing_song_identity_or_history() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("library.db");
+        let conn = open(&path).unwrap();
+        let id = upsert_song(&conn, &meta("a", "A", "X", "Old Name", "", 1)).unwrap();
+        record_play(&conn, id).unwrap();
+        set_youtube_source(&conn, "video", id).unwrap();
+        let before = get_song(&conn, id).unwrap().unwrap();
+        conn.execute_batch("UPDATE songs SET album = 'OLD name', genre = 'alt-ROCK';
+                            PRAGMA user_version = 0;").unwrap();
+        drop(conn);
+
+        let conn = open(&path).unwrap();
+        let mut expected = before;
+        expected.meta.genre = "Alt-Rock".into();
+        assert_eq!(get_song_by_youtube_id(&conn, "video").unwrap(), Some(expected));
+        let changes = conn.total_changes();
+        init(&conn).unwrap();
+        assert_eq!(conn.total_changes(), changes);
     }
 
     #[test]

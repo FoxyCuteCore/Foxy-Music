@@ -2,6 +2,7 @@ import PauseRounded from "@mui/icons-material/PauseRounded";
 import PlayArrowRounded from "@mui/icons-material/PlayArrowRounded";
 import SkipNextRounded from "@mui/icons-material/SkipNextRounded";
 import { Box, ButtonBase, IconButton, LinearProgress, Paper, Typography, useMediaQuery, useTheme } from "@mui/material";
+import type { ReactNode } from "react";
 import { usePlaybackTime, usePlayer } from "../context/PlayerContext";
 import CoverArt from "./CoverArt";
 import PlayerControls, { VolumeControl } from "./PlayerControls";
@@ -18,13 +19,13 @@ function MobileProgress() {
   );
 }
 
-export default function MiniPlayer({ onExpand }: { onExpand: () => void }) {
+export default function MiniPlayer({ onExpand, queueToggle }: { onExpand: () => void; queueToggle: ReactNode }) {
   const theme = useTheme();
   const desktop = useMediaQuery(theme.breakpoints.up("md"));
   const { current, playing, toggle, next } = usePlayer();
-  if (!current) return null;
+  if (!desktop && !current) return null;
 
-  const info = (
+  const info = current && (
     <ButtonBase
       onClick={onExpand}
       aria-label="Open now playing"
@@ -87,12 +88,13 @@ export default function MiniPlayer({ onExpand }: { onExpand: () => void }) {
       }}
     >
       {info}
-      <Box>
+      {current && <Box>
         <PlayerControls />
         <SeekBar compact />
-      </Box>
-      <Box sx={{ display: "flex", justifyContent: "flex-end" }}>
-        <VolumeControl width={160} />
+      </Box>}
+      <Box sx={{ gridColumn: 3, display: "flex", justifyContent: "flex-end", alignItems: "center", gap: 2 }}>
+        {current && <VolumeControl width={160} />}
+        {queueToggle}
       </Box>
     </Paper>
   );

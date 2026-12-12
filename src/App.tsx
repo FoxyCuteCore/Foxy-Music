@@ -1,7 +1,9 @@
 import { CssBaseline, ThemeProvider, useMediaQuery } from "@mui/material";
-import { useMemo, type ReactNode } from "react";
+import { lazy, Suspense, useMemo, type ReactNode } from "react";
 import { HashRouter, Navigate, Route, Routes } from "react-router-dom";
 import Layout from "./components/Layout";
+import LoadingState from "./components/LoadingState";
+import PlaybackQueue from "./components/PlaybackQueue";
 import { SongActionsProvider } from "./components/SongActions";
 import { AppProvider, useApp } from "./context/AppContext";
 import { PlayerProvider } from "./context/PlayerContext";
@@ -16,6 +18,8 @@ import SearchPage from "./pages/SearchPage";
 import SettingsPage from "./pages/SettingsPage";
 import SongsPage from "./pages/SongsPage";
 import { buildTheme } from "./theme";
+
+const AutoFlowPage = lazy(() => import("./pages/AutoFlowPage"));
 
 function M3Theme({ children }: { children: ReactNode }) {
   const { settings } = useApp();
@@ -50,6 +54,8 @@ export default function App() {
                   <Route path="/genres/:genre" element={<GenreDetailPage />} />
                   <Route path="/playlists" element={<PlaylistsPage />} />
                   <Route path="/playlists/:path" element={<PlaylistDetailPage />} />
+                  <Route path="/queue" element={<PlaybackQueue />} />
+                  <Route path="/auto-flow" element={<Suspense fallback={<LoadingState />}><AutoFlowPage /></Suspense>} />
                   <Route path="/settings" element={<SettingsPage />} />
                   <Route path="*" element={<Navigate to="/" replace />} />
                 </Routes>

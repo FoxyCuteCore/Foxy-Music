@@ -1,8 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { decodeKey, encodeKey, formatBytes, formatDuration, formatTotalDuration, plural, shuffled } from "./format";
+import { collectionName, decodeKey, encodeKey, formatBytes, formatDuration, formatTotalDuration, plural, shuffled } from "./format";
 import { albumRoute } from "./routes";
 
 describe("format", () => {
+  it("title cases external collection names without losing punctuation", () => {
+    expect(collectionName("  dON'T STOP (ÉLECTRO-POP/R&B) ")).toBe("Don't Stop (Électro-Pop/R&B)");
+    expect(collectionName("")).toBe("");
+  });
+
   it("formats durations", () => {
     expect(formatDuration(0)).toBe("0:00");
     expect(formatDuration(65.9)).toBe("1:05");

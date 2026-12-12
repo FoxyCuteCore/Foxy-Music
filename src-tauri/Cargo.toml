@@ -27,7 +27,8 @@ lofty = "0.26.0"
 walkdir = "2.5.1"
 thiserror = "2.0.21"
 log = "0.4.35"
-rusqlite = { version = "0.43.0", features = ["bundled"] }
+regex = "1"
+rusqlite = { version = "0.43.0", features = ["bundled", "functions"] }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-webpki-roots", "json", "stream", "http2"] }
 tokio = { version = "1.54.1", features = ["fs", "io-util"] }
 tauri-plugin-http = { version = "2.10.0", features = ["unsafe-headers"] }

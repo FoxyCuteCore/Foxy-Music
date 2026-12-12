@@ -43,17 +43,8 @@ $rustup = Get-RequiredCommand 'rustup.exe'
 if (-not $env:ANDROID_HOME -and $env:ANDROID_SDK_ROOT) {
     $env:ANDROID_HOME = $env:ANDROID_SDK_ROOT
 }
-if (-not $env:ANDROID_HOME -or -not (Test-Path $env:ANDROID_HOME -PathType Container)) {
-    throw 'ANDROID_HOME is not set to a valid Android SDK directory. Install the Android SDK and set ANDROID_HOME.'
-}
-if (-not $env:NDK_HOME -or -not (Test-Path $env:NDK_HOME -PathType Container)) {
-    throw 'NDK_HOME is not set to a valid Android NDK directory. Set it to an installed NDK under ANDROID_HOME\ndk.'
-}
-if (-not $env:JAVA_HOME -and -not (Get-Command 'java.exe' -ErrorAction SilentlyContinue)) {
-    throw 'Java was not found. Install JDK 17 and either add it to PATH or set JAVA_HOME.'
-}
-if ($env:JAVA_HOME -and -not (Test-Path (Join-Path $env:JAVA_HOME 'bin\java.exe') -PathType Leaf)) {
-    throw 'JAVA_HOME does not point to a valid JDK directory.'
+if (-not $env:ANDROID_HOME -and $env:LOCALAPPDATA) {
+    $env:ANDROID_HOME = Join-Path $env:LOCALAPPDATA 'Android\Sdk'
 }
 
 $rustTargets = @{
@@ -82,7 +73,7 @@ Push-Location $repoRoot
 try {
     if (-not $SkipDependencyInstall) {
         Write-Host 'Installing npm dependencies...'
-        Invoke-CommandChecked $npm @('ci')
+        Invoke-CommandChecked $npm @('install', '--include=dev', '--no-save')
     }
 
     $buildArguments = @('run', 'build:android')

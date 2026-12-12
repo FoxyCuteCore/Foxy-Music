@@ -61,6 +61,16 @@ export interface EqualizerSettings {
 
 export type ThemeMode = "system" | "light" | "dark";
 
+export interface AutoFlowSettings {
+  genres: string[] | null;
+  albums: string[] | null;
+  artists: string[] | null;
+  artistSpacing: number;
+  albumSpacing: number;
+  genreSpacing: number;
+  songsToGenerate: number;
+}
+
 export interface Settings {
   musicFolder: string | null;
   themeMode: ThemeMode;
@@ -70,6 +80,7 @@ export interface Settings {
   gapless: boolean;
   volume: number;
   equalizer: EqualizerSettings;
+  autoFlow: AutoFlowSettings;
 }
 
 export interface AppInfo {

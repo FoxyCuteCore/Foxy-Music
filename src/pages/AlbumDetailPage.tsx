@@ -3,13 +3,11 @@ import { api } from "../api";
 import LoadingState from "../components/LoadingState";
 import SongList from "../components/SongList";
 import { useLibraryData } from "../context/AppContext";
-import { decodeKey, formatTotalDuration, plural } from "../utils/format";
+import { collectionName, formatTotalDuration, plural } from "../utils/format";
 import CollectionHeader from "./CollectionHeader";
 
 export default function AlbumDetailPage() {
-  const params = useParams();
-  const artist = decodeKey(params.artist);
-  const album = decodeKey(params.album);
+  const { artist = "", album = "" } = useParams();
   const { data: songs } = useLibraryData(() => api.getAlbumSongs(album, artist), [album, artist]);
   if (!songs) return <LoadingState />;
   const year = songs.find((s) => s.year)?.year;
@@ -18,8 +16,8 @@ export default function AlbumDetailPage() {
     <>
       <CollectionHeader
         kind="Album"
-        title={album}
-        subtitle={[artist, year, plural(songs.length, "song"), formatTotalDuration(total)].filter(Boolean).join(" • ")}
+        title={songs[0]?.album ?? collectionName(album)}
+        subtitle={[songs[0]?.albumArtist ?? artist, year, plural(songs.length, "song"), formatTotalDuration(total)].filter(Boolean).join(" • ")}
         cover={songs.find((s) => s.coverPath)?.coverPath}
         songs={songs}
       />

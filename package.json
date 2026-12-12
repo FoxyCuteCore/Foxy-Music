@@ -11,7 +11,7 @@
     "test": "vitest run",
     "build:windows": "tauri build",
     "build:android": "tauri android build --apk",
-    "android:dev": "tauri android dev",
+    "android:dev": "node .scripts/dev-android.cjs",
     "desktop:dev": "tauri dev"
   },
   "dependencies": {

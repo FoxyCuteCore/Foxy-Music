@@ -13,6 +13,7 @@ use lofty::tag::Tag;
 use lofty::tag::items::Timestamp;
 use serde::{Deserialize, Serialize};
 
+use crate::collection::collection_name;
 use crate::db::SongMeta;
 use crate::error::{AppError, AppResult};
 
@@ -227,9 +228,9 @@ pub fn read_tags(path: &Path) -> AppResult<TagInfo> {
         tags = EditableTags {
             title: s(tag.title()),
             artist: s(tag.artist()),
-            album: s(tag.album()),
+            album: collection_name(&s(tag.album())),
             album_artist: key(ItemKey::AlbumArtist),
-            genre: s(tag.genre()),
+            genre: collection_name(&s(tag.genre())),
             year: tag.date().map(|d| d.year).filter(|y| *y > 0),
             track_number: tag.track(),
             track_total: tag.track_total(),
@@ -293,9 +294,9 @@ pub fn write_tags(path: &Path, tags: &EditableTags, cover: CoverUpdate) -> AppRe
 
     set_text(tag, ItemKey::TrackTitle, &tags.title);
     set_text(tag, ItemKey::TrackArtist, &tags.artist);
-    set_text(tag, ItemKey::AlbumTitle, &tags.album);
+    set_text(tag, ItemKey::AlbumTitle, &collection_name(&tags.album));
     set_text(tag, ItemKey::AlbumArtist, &tags.album_artist);
-    set_text(tag, ItemKey::Genre, &tags.genre);
+    set_text(tag, ItemKey::Genre, &collection_name(&tags.genre));
     set_text(tag, ItemKey::Composer, &tags.composer);
     set_text(tag, ItemKey::Comment, &tags.comment);
     tag.remove_key(ItemKey::Lyrics);
@@ -414,9 +415,9 @@ mod tests {
         let tags = EditableTags {
             title: "Fox Song".into(),
             artist: "Foxy".into(),
-            album: "Den".into(),
+            album: "THE dEn".into(),
             album_artist: "Foxy & Friends".into(),
-            genre: "Synthwave".into(),
+            genre: "sYnTh WaVe".into(),
             year: Some(2024),
             track_number: Some(3),
             track_total: Some(10),
@@ -429,14 +430,16 @@ mod tests {
         assert!(info.writable);
         assert_eq!(info.tags.title, "Fox Song");
         assert_eq!(info.tags.artist, "Foxy");
-        assert_eq!(info.tags.album, "Den");
+        assert_eq!(info.tags.album, "The Den");
         assert_eq!(info.tags.album_artist, "Foxy & Friends");
-        assert_eq!(info.tags.genre, "Synthwave");
+        assert_eq!(info.tags.genre, "Synth Wave");
         assert_eq!(info.tags.year, Some(2024));
         assert_eq!(info.tags.track_number, Some(3));
 
         let meta = read_song_meta(&file, dir.path(), None);
         assert_eq!(meta.title, "Fox Song");
+        assert_eq!(meta.album, "The Den");
+        assert_eq!(meta.genre, "Synth Wave");
         assert_eq!(meta.album_artist, "Foxy & Friends");
         assert_eq!(meta.year, Some(2024));
         assert!(meta.duration > 0.0);

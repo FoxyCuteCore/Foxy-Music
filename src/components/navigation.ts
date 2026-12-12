@@ -1,11 +1,14 @@
 import AlbumOutlined from "@mui/icons-material/AlbumOutlined";
 import AlbumRounded from "@mui/icons-material/AlbumRounded";
+import AutoAwesomeOutlined from "@mui/icons-material/AutoAwesomeOutlined";
+import AutoAwesomeRounded from "@mui/icons-material/AutoAwesomeRounded";
 import CategoryOutlined from "@mui/icons-material/CategoryOutlined";
 import CategoryRounded from "@mui/icons-material/CategoryRounded";
 import HomeOutlined from "@mui/icons-material/HomeOutlined";
 import HomeRounded from "@mui/icons-material/HomeRounded";
 import LibraryMusicOutlined from "@mui/icons-material/LibraryMusicOutlined";
 import LibraryMusicRounded from "@mui/icons-material/LibraryMusicRounded";
+import PlaylistPlayRounded from "@mui/icons-material/PlaylistPlayRounded";
 import QueueMusicOutlined from "@mui/icons-material/QueueMusicOutlined";
 import QueueMusicRounded from "@mui/icons-material/QueueMusicRounded";
 import SearchOutlined from "@mui/icons-material/SearchOutlined";
@@ -21,6 +24,7 @@ export interface NavItem {
   activeIcon: SvgIconComponent;
   /** Shown in the mobile bottom navigation bar. */
   bottom: boolean;
+  mobileOnly?: boolean;
 }
 
 export const NAV_ITEMS: NavItem[] = [
@@ -30,6 +34,8 @@ export const NAV_ITEMS: NavItem[] = [
   { path: "/albums", label: "Albums", icon: AlbumOutlined, activeIcon: AlbumRounded, bottom: true },
   { path: "/genres", label: "Genres", icon: CategoryOutlined, activeIcon: CategoryRounded, bottom: false },
   { path: "/playlists", label: "Playlists", icon: QueueMusicOutlined, activeIcon: QueueMusicRounded, bottom: true },
+  { path: "/auto-flow", label: "Auto Flow", icon: AutoAwesomeOutlined, activeIcon: AutoAwesomeRounded, bottom: false },
+  { path: "/queue", label: "Queue", icon: PlaylistPlayRounded, activeIcon: PlaylistPlayRounded, bottom: false, mobileOnly: true },
   { path: "/settings", label: "Settings", icon: SettingsOutlined, activeIcon: SettingsRounded, bottom: false },
 ];
 

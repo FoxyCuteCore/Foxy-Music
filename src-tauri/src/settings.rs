@@ -35,6 +35,33 @@ impl Default for EqualizerSettings {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
+pub struct AutoFlowSettings {
+    // None includes all values, including ones discovered on future scans.
+    pub genres: Option<Vec<String>>,
+    pub albums: Option<Vec<String>>,
+    pub artists: Option<Vec<String>>,
+    pub artist_spacing: u32,
+    pub album_spacing: u32,
+    pub genre_spacing: u32,
+    pub songs_to_generate: u32,
+}
+
+impl Default for AutoFlowSettings {
+    fn default() -> Self {
+        Self {
+            genres: None,
+            albums: None,
+            artists: None,
+            artist_spacing: 5,
+            album_spacing: 0,
+            genre_spacing: 0,
+            songs_to_generate: 10,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
 pub struct Settings {
     pub music_folder: Option<String>,
     /// `system`, `light` or `dark`.
@@ -46,6 +73,7 @@ pub struct Settings {
     pub gapless: bool,
     pub volume: f32,
     pub equalizer: EqualizerSettings,
+    pub auto_flow: AutoFlowSettings,
 }
 
 impl Default for Settings {
@@ -59,6 +87,7 @@ impl Default for Settings {
             gapless: true,
             volume: 1.0,
             equalizer: EqualizerSettings::default(),
+            auto_flow: AutoFlowSettings::default(),
         }
     }
 }
@@ -72,6 +101,7 @@ impl Settings {
         self.equalizer.preamp = self.equalizer.preamp.clamp(-12.0, 12.0);
         self.equalizer.bass_boost = self.equalizer.bass_boost.clamp(0.0, 12.0);
         self.volume = self.volume.clamp(0.0, 1.0);
+        self.auto_flow.songs_to_generate = self.auto_flow.songs_to_generate.clamp(1, 100);
         if !matches!(self.theme_mode.as_str(), "system" | "light" | "dark") {
             self.theme_mode = "system".into();
         }
@@ -156,6 +186,8 @@ mod tests {
         let mut s = Settings::default();
         s.music_folder = Some("/music".into());
         s.equalizer.gains = vec![20.0, -20.0];
+        s.auto_flow.artists = Some(vec!["Selected artist".into()]);
+        s.auto_flow.genres = Some(vec![]);
         let s = s.sanitized();
         assert_eq!(s.equalizer.gains.len(), EQ_BANDS);
         assert_eq!(s.equalizer.gains[0], 12.0);
@@ -174,6 +206,7 @@ mod tests {
         assert!(s.equalizer.enabled);
         assert_eq!(s.equalizer.gains.len(), EQ_BANDS);
         assert!(s.scan_on_startup);
+        assert_eq!(s.auto_flow, AutoFlowSettings::default());
     }
 
     #[test]

@@ -26,6 +26,15 @@ export function plural(n: number, word: string, pluralWord = `${word}s`): string
   return `${n} ${n === 1 ? word : pluralWord}`;
 }
 
+/** For metadata that hasn't come through SQLite (online results and saved queues). */
+export function collectionName(value: string): string {
+  return value.trim().toLowerCase().replace(/[\p{L}\p{M}\p{N}]+(?:['’][\p{L}\p{M}\p{N}]+)*/gu, (word) => {
+    const [first, ...rest] = word;
+    const [initial, ...expansion] = first.toUpperCase();
+    return initial + expansion.join("").toLowerCase() + rest.join("");
+  });
+}
+
 export function shuffled<T>(items: T[]): T[] {
   const a = items.slice();
   for (let i = a.length - 1; i > 0; i--) {

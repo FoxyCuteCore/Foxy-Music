@@ -5,6 +5,7 @@ use std::time::Duration;
 use reqwest::{Client, RequestBuilder};
 use serde::{Deserialize, de::DeserializeOwned};
 
+use crate::collection::{collection_key, collection_name};
 use crate::error::{AppError, AppResult};
 
 const API: &str = "https://api.deezer.com";
@@ -64,11 +65,11 @@ async fn fetch<T: DeserializeOwned>(request: RequestBuilder) -> AppResult<T> {
 fn matching_album(tracks: &[Track], title: &str, artist: &str, album: &str) -> Option<u64> {
     let title = title.trim().to_lowercase();
     let artist = artist.trim().to_lowercase();
-    let album = album.trim().to_lowercase();
+    let album = collection_key(album.trim());
     tracks
         .iter()
         .filter(|t| t.title.to_lowercase() == title && t.artist.name.to_lowercase() == artist)
-        .min_by_key(|t| t.album.title.to_lowercase() != album)
+        .min_by_key(|t| collection_key(&t.album.title) != album)
         .map(|t| t.album.id)
 }
 
@@ -103,7 +104,7 @@ pub async fn lookup_genre(
         .genres
         .data
         .into_iter()
-        .map(|genre| genre.name.trim().to_owned())
+        .map(|genre| collection_name(&genre.name))
         .find(|name| !name.is_empty())
         .ok_or_else(|| AppError::msg("Deezer lists no genre for this album."))
 }

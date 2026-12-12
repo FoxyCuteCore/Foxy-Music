@@ -14,7 +14,9 @@ library, tagging, playlist and file-writing logic lives in a shared Rust core.
   (playback depends on the platform webview's codecs).
 - **Rescan** button in the top bar (incremental) plus a full rescan in Settings; optional scan on startup.
 - **Home** with suggested songs, recently added, recently played, most played and albums to explore.
-- **Songs**, **Albums**, **Genres** pages with filtering and sorting.
+- **Songs**, **Albums**, **Genres** pages with filtering and sorting. Album and genre names are
+  stored and shown in Title Case: `indie rock` and `INDIE ROCK` appear as one **Indie Rock**
+  genre. Existing libraries update automatically without rescanning or rewriting audio files.
 - **Playlists** stored as `.m3u8`/`.m3u` files in the root of the music folder – existing files are
   discovered automatically and can be created, renamed, reordered, edited and deleted from the app.
 - **Search** YouTube Music and download songs straight into your library as
@@ -30,7 +32,15 @@ library, tagging, playlist and file-writing logic lives in a shared Rust core.
   **Genre** searches Deezer using the current title and artist. A match replaces the genre in
   the editor; choose **Save** to write it to the file and library.
 - **Player** – queue, shuffle, repeat, gapless pre-loading, resume on launch, media keys/lock-screen
-  controls (Media Session), full-screen Now Playing view.
+  controls (Media Session), full-screen Now Playing view. On desktop, the queue button at the
+  bottom right of the player opens a right-hand pane that stays docked as you browse; press it
+  again to close it. On mobile, open the Queue page from Now Playing or the navigation drawer.
+- **Auto Flow** – choose genres, albums and artists, then select **Start Auto Flow** to replace
+  the entire queue and begin playing a matching song. It keeps 10 upcoming songs by default,
+  topping up after playback advances or you jump ahead. Artist Spacing defaults
+  to 5 intervening songs; Album and Genre Spacing default to 0 (unrestricted). If no song fits
+  every rule, the queue stays shorter rather than repeating too soon. Filters and settings
+  are saved; **Stop Auto Flow** stops future additions without clearing the queue.
 - **Equalizer** – 10-band graphic EQ with presets, a live response curve, preamp and bass boost.
 - **Material 3** dynamic colour theme (light/dark/system + accent colour) with Material icons (rounded/outlined).
 
@@ -42,7 +52,7 @@ src/                  React + TypeScript UI (shared by desktop and mobile)
   audio/              Web Audio equalizer engine and presets
   components/         Material 3 components (player, layout, dialogs, lists…)
   context/            app settings/library state and the audio player
-  pages/              Home, Search, Songs, Albums, Genres, Playlists, Settings
+  pages/              Home, Search, Songs, Albums, Genres, Playlists, Auto Flow, Settings
   youtube.ts          YouTube.js Music search and stream resolution
 src-tauri/            Rust core
   src/db.rs           SQLite schema and queries
@@ -67,16 +77,28 @@ npm test                 # frontend unit tests (Vitest)
 cd src-tauri && cargo test  # Rust unit tests
 ```
 
+Both `npm run desktop:dev` and `npm run android:dev` start Vite on port 1420;
+run only one at a time and don't start `npm run dev` first. If Vite reports
+**Found another Vite dev process for this project**, stop the previous dev
+session with `Ctrl+C` in its terminal. If you used **Windows: Debug Tauri** in
+VS Code, use **Tasks: Terminate Task** to stop **Windows: Start frontend**.
+Then rerun the desired command. No `--bypass-lock` or cache deletion is needed.
+
 ### Android
 
-Install Android Studio (SDK + NDK), JDK 17 and the Rust Android targets:
+Install Android Studio (SDK + NDK) and the Rust Android targets. On Windows, Tauri
+can use Android Studio's bundled JDK and installed NDK. Set `ANDROID_HOME` if
+your SDK is outside `%LOCALAPPDATA%\Android\Sdk`. Connect a USB debugging device
+and authorize it, or enable Windows Hypervisor Platform and reboot for emulator use.
 
 ```bash
 rustup target add aarch64-linux-android armv7-linux-androideabi i686-linux-android x86_64-linux-android
-export ANDROID_HOME=$HOME/Android/Sdk
-export NDK_HOME=$ANDROID_HOME/ndk/<version>
 npm run android:dev      # run on a device/emulator
 ```
+
+Keep the dev command running while using the debug app. On Windows, with one
+device online, it forwards Vite and hot reload through ADB (ports 1420 and 1421).
+Use `npm run android:dev -- --host <LAN-IP>` to use Wi-Fi instead.
 
 On first launch Android asks for **All files access** – it's needed to scan, tag and write music,
 downloads and playlists in your music folder (default `/storage/emulated/0/Music`).
@@ -96,7 +118,7 @@ The installer downloads the WebView2 runtime if it is missing.
 
 ### Android APK
 
-From PowerShell, with `ANDROID_HOME`, `NDK_HOME` and JDK 17 configured:
+From PowerShell, after the Android setup above:
 
 ```powershell
 .\.scripts\build-android.ps1             # all ABIs

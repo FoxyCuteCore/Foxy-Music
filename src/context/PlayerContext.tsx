@@ -11,12 +11,14 @@ import {
 } from "react";
 import { api, errorMessage, fileUrl, type Song } from "../api";
 import { EqualizerEngine } from "../audio/equalizer";
-import { shuffled } from "../utils/format";
+import { collectionName, shuffled } from "../utils/format";
 import { useApp } from "./AppContext";
+import { useAutoFlow } from "./useAutoFlow";
 
 export type RepeatMode = "off" | "all" | "one";
 
 interface PlayerContextValue {
+  autoFlow: ReturnType<typeof useAutoFlow>;
   queue: Song[];
   index: number;
   current: Song | null;
@@ -89,7 +91,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       const r = JSON.parse(raw) as ResumeState;
       if (Array.isArray(r.queue) && r.queue.length) {
         pendingSeek.current = r.position || 0;
-        setQueue(r.queue);
+        setQueue(r.queue.map((s) => ({ ...s, album: collectionName(s.album), genre: collectionName(s.genre) })));
         setIndex(Math.min(Math.max(0, r.index), r.queue.length - 1));
         setShuffle(!!r.shuffle);
         setRepeat(r.repeat ?? "off");
@@ -152,6 +154,15 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     };
   }, [queue, index, shuffle, repeat, audio, settings?.resumePlayback]);
 
+  const playIndex = useCallback((i: number) => {
+    autoplay.current = true;
+    if (stateRef.current.queue[i]?.path === loadedPath.current) {
+      audio.currentTime = 0;
+      void audio.play().catch((e) => notify(errorMessage(e), "error"));
+    }
+    setIndex(i);
+  }, [audio, notify]);
+
   const next = useCallback(
     (fromEnded = false) => {
       const { queue: q, index: i, repeat: r } = stateRef.current;
@@ -162,18 +173,14 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         audio.play().catch(() => undefined);
         return;
       }
-      if (i + 1 < q.length) setIndex(i + 1);
-      else if (r === "all") {
-        if (q.length === 1) {
-          audio.currentTime = 0;
-          audio.play().catch(() => undefined);
-        } else setIndex(0);
-      } else if (fromEnded) {
+      if (i + 1 < q.length) playIndex(i + 1);
+      else if (r === "all") playIndex(0);
+      else if (fromEnded) {
         setPlaying(false);
         autoplay.current = false;
       }
     },
-    [audio],
+    [audio, playIndex],
   );
 
   // Audio element events.
@@ -293,14 +300,10 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
   const jumpTo = useCallback(
     (i: number) => {
-      autoplay.current = true;
       eq.resume();
-      if (i === stateRef.current.index) {
-        audio.currentTime = 0;
-        void audio.play().catch(() => undefined);
-      } else setIndex(i);
+      playIndex(i);
     },
-    [audio, eq],
+    [eq, playIndex],
   );
 
   const toggle = useCallback(() => {
@@ -317,9 +320,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       audio.currentTime = 0;
       return;
     }
-    autoplay.current = true;
-    setIndex((i) => Math.max(0, i - 1));
-  }, [audio]);
+    playIndex(stateRef.current.index - 1);
+  }, [audio, playIndex]);
 
   const seek = useCallback(
     (s: number) => {
@@ -399,8 +401,10 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     if ("mediaSession" in navigator) navigator.mediaSession.playbackState = playing ? "playing" : "paused";
   }, [playing]);
 
+  const autoFlow = useAutoFlow(queue, index, setQueue, playSongs);
   const value = useMemo<PlayerContextValue>(
     () => ({
+      autoFlow,
       queue,
       index,
       current,
@@ -422,7 +426,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       cycleRepeat,
       updateSongInQueue,
     }),
-    [queue, index, current, playing, shuffle, repeat, audio, playSongs, playNext, addToQueue, removeFromQueue, jumpTo, toggle, next, previous, seek, setVolume, toggleShuffle, cycleRepeat, updateSongInQueue],
+    [autoFlow, queue, index, current, playing, shuffle, repeat, audio, playSongs, playNext, addToQueue, removeFromQueue, jumpTo, toggle, next, previous, seek, setVolume, toggleShuffle, cycleRepeat, updateSongInQueue],
   );
 
   return <PlayerContext.Provider value={value}>{children}</PlayerContext.Provider>;

@@ -1,5 +1,6 @@
 //! Foxy Music – shared Rust core for the Windows desktop and Android builds.
 
+mod collection;
 mod commands;
 mod db;
 mod deezer;
