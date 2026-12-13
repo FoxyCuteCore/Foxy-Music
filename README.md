@@ -155,9 +155,9 @@ APKs and app bundles, including after a fresh checkout. Debug builds keep the An
 debug key. If the app has already shipped, restore the original key instead: Android
 won't accept an update signed with a different key.
 
-To use an existing key, create `src-tauri/gen/android/keystore.properties` (ignored
-by Git). This overrides the per-user configuration. Use an absolute path with
-forward slashes on Windows:
+To use an existing key, copy `src-tauri/gen/android/keystore.properties.example` to
+`src-tauri/gen/android/keystore.properties` (ignored by Git) and fill it in. This overrides
+the per-user configuration. Use an absolute path with forward slashes on Windows:
 
 ```properties
 storeFile=C:/private/release.keystore
@@ -182,11 +182,24 @@ Both scripts run `npm ci` before building; pass `-SkipDependencyInstall` to reus
 
 `.github/workflows/build.yml` runs the tests and builds the Windows installers and the Android APK
 on every push/PR and uploads them as workflow artifacts. Pushing a `v*` tag also publishes a GitHub
-release. For matching local and CI signatures, configure these **GitHub Actions secrets**:
+release. For matching local and CI signatures, configure these **GitHub Actions repository secrets**:
 `ANDROID_KEYSTORE_BASE64` (Base64 of the binary keystore), `ANDROID_KEYSTORE_PASSWORD`
 (`storePassword`), `ANDROID_KEY_ALIAS` (`keyAlias`) and `ANDROID_KEY_PASSWORD` (`keyPassword`).
 Tagged releases require all four. Pull requests and unconfigured non-tag builds use a
 temporary key, so those APKs cannot update a release installation.
+
+To upload all four from your local signing configuration, install and log in to the
+[GitHub CLI](https://cli.github.com/) once, then run the script:
+
+```powershell
+winget install --id GitHub.cli -e
+gh auth login --web
+.\.scripts\set-android-ci-secrets.ps1
+```
+
+The script uses the same `keystore.properties` as Gradle (or `-PropertiesFile <path>`), checks
+the passwords and alias with `keytool`, and passes the values to `gh` on standard input. Run it
+again after replacing the key.
 
 ## YouTube downloads
 
