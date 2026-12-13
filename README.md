@@ -1,5 +1,7 @@
 # Foxy Music
 
+[Website](https://foxymusic.app/) · [Help](https://foxymusic.app/#help) · [About](https://foxymusic.app/#about) · [Downloads](https://github.com/FoxyCuteCore/Foxy-Music/releases)
+
 A modern, Material 3 music player for **Windows 11** and **Android**, built with
 [Tauri 2](https://tauri.app), React and Rust. The same codebase runs on both platforms: the UI is
 fully responsive (navigation rail on desktop, bottom navigation bar + drawer on phones) and all
@@ -79,6 +81,19 @@ src-tauri/            Rust core
   gen/android/        Android (Gradle) project
 .github/workflows/    CI that builds the Windows installers and the Android APK
 ```
+
+## Website (GitHub Pages)
+
+The public [Foxy Music site](https://foxymusic.app/) lives in [docs](./docs), separate from the
+Tauri frontend. Open [docs/index.html](./docs/index.html) locally to preview it; no build is needed.
+
+1. Once the site files are on `main`, open **Settings → Pages → Build and deployment** on GitHub.
+   Choose **Deploy from a branch**, select `main` and `/docs`, and save.
+2. Set **Custom domain** to `foxymusic.app` (matching [docs/CNAME](./docs/CNAME)).
+   At your DNS provider, point the apex domain to GitHub Pages using
+   [GitHub's apex-domain DNS instructions](https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-github-pages-site/managing-a-custom-domain-for-your-github-pages-site#configuring-an-apex-domain).
+3. When GitHub's DNS check passes and the certificate is ready, enable **Enforce HTTPS**.
+   Future changes to `docs` publish when they reach `main`.
 
 ## Development
 

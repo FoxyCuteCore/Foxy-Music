@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Meet Foxy Music, an open-source player for your local music on Windows 11 and Android. Get the app, set up your library, and find help.">
+    <title>Foxy Music | Local music player for Windows and Android</title>
+    <link rel="canonical" href="https://foxymusic.app/">
+    <link rel="icon" href="logo.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="site.css">
+  </head>
+  <body id="top">
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="masthead wrap">
+      <a class="brand" href="#top"><img src="logo.svg" alt="" width="34" height="34">Foxy Music</a>
+      <nav aria-label="Main navigation">
+        <a href="#features">Features</a>
+        <a href="#help">Help</a>
+        <a href="#about">About</a>
+      </nav>
+    </header>
+
+    <main id="main">
+      <section class="hero wrap" aria-labelledby="headline">
+        <div>
+          <p class="label"><span class="dot"></span> Windows 11 &amp; Android</p>
+          <h1 id="headline">Your music,<br><em>in rotation.</em></h1>
+          <p class="intro">Foxy Music turns the audio files on your device into a library you can browse, edit, and play. With Auto Flow, your music keeps rotating seamlessly based on your settings, not someone's algorithm.</p>
+          <div class="actions">
+            <a class="button" href="https://github.com/FoxyCuteCore/Foxy-Music/releases">Get Foxy Music <span aria-hidden="true">&nearr;</span></a>
+            <a href="#help">Getting started <span aria-hidden="true">&darr;</span></a>
+          </div>
+        </div>
+        <div class="art" aria-hidden="true">
+          <div class="record"></div>
+          <div class="sleeve">
+            <span class="label">Foxy Music / FM&ndash;01</span>
+            <img src="logo.svg" alt="" width="104" height="104">
+            <span class="sleeve-title">Local<br>rotation.</span>
+          </div>
+          <span class="matrix label">Side A &nbsp; / &nbsp; Stereo</span>
+        </div>
+      </section>
+
+      <section id="features" class="features wrap" aria-labelledby="features-title">
+        <p class="label">01 &nbsp; / &nbsp; Features</p>
+        <h2 id="features-title">Inside the player</h2>
+        <div class="tracks">
+          <article>
+            <span class="track-no" aria-hidden="true">A1</span>
+            <h3>Browse the sleeves</h3>
+            <p>Pick a music folder in settings and it will scan all the music on your device. Then you can explore its albums, artists, and genres.</p>
+          </article>
+          <article>
+            <span class="track-no" aria-hidden="true">A2</span>
+            <h3>Find your next playlist</h3>
+            <p>Build a playlist by hand or let Auto Flow keep the queue going with songs from the artists, albums, and genres you choose.</p>
+          </article>
+          <article>
+            <span class="track-no" aria-hidden="true">A3</span>
+            <h3>Make it sound right</h3>
+            <p>Start with an equalizer preset, then shape the bass and treble to suit your headphones. On Android, the available bands depend on your device.</p>
+          </article>
+          <article>
+            <span class="track-no" aria-hidden="true">A4</span>
+            <h3>Edit metadata</h3>
+            <p>Edit tags and cover art right from the player.</p>
+          </article>
+          <article>
+            <span class="track-no" aria-hidden="true">A5</span>
+            <h3>Download Songs</h3>
+            <p>Download songs you're missing to your device for offline listening.</p>
+          </article>
+          <article>
+            <span class="track-no" aria-hidden="true">A6</span>
+            <h3>No Ads or Tracking</h3>
+            <p>Foxy Music has no ads or tracking, ensuring a private listening experience.</p>
+          </article>
+           
+        </div>
+      </section>
+
+      <section id="help" class="help" aria-labelledby="help-title">
+        <div class="split wrap">
+          <div>
+            <p class="label">02 &nbsp; / &nbsp; Listener guide</p>
+            <h2 id="help-title">Help</h2>
+            <p>From installation to your first song.</p>
+          </div>
+          <div class="questions">
+            <details open>
+              <summary>How do I install Foxy Music?</summary>
+              <p>Open <a href="https://github.com/FoxyCuteCore/Foxy-Music/releases">GitHub Releases</a> and expand <strong>Assets</strong> on the release you want. On Windows, run the <strong>.exe</strong> or <strong>.msi</strong> installer. On Android, download and open the <strong>.apk</strong>.</p>
+            </details>
+            <details>
+              <summary>How do I add my music?</summary>
+              <p>In <strong>Settings &rarr; Library &rarr; Choose folder</strong>, select the folder containing your music. Foxy Music scans it automatically. On Android, grant <strong>All files access</strong> when prompted so the app can read your music and save edits. Once the scan finishes, open <strong>Songs</strong> and select a track.</p>
+            </details>
+            <details>
+              <summary>Why is a song missing or not playing?</summary>
+              <p>Foxy Music should auto scan when the app opens, but if a song is still missing, check that the file is in your selected music folder, then choose <strong>Rescan</strong> to pick up new or changed files. For a fresh scan, use <strong>Settings &rarr; Library &rarr; Full rescan</strong>. If a song is listed but won't play, its audio codec may not be supported on your device.</p>
+              <p>Currently, Foxy Music only supports one music folder at this time.</p>
+            </details>
+            <details>
+              <summary>How do I add the Android widget?</summary>
+              <p>Long-press an empty space on your home screen, open <strong>Widgets</strong>, and add <strong>Foxy Music player</strong>. Resize it to fit. The widget shows the song, artist, and album over the artwork, with previous, play/pause, and next controls. Tap the art to open the app.</p>
+            </details>
+            <details>
+              <summary>Why does Android stop playback in the background?</summary>
+              <p>Android may be limiting battery usage. In Foxy Music, open <strong>Settings &rarr; Playback &rarr; Check battery usage</strong>. If playback is restricted, allow background usage in Android's battery settings. This can use more battery.</p>
+            </details>
+            <p class="support">Still stuck? <a href="https://github.com/FoxyCuteCore/Foxy-Music/issues">Report an issue on GitHub</a> with your platform, app version, and what happened.</p>
+          </div>
+        </div>
+      </section>
+
+      <section id="about" class="split about wrap" aria-labelledby="about-title">
+        <div>
+          <p class="label">03 &nbsp; / &nbsp; Liner notes</p>
+          <h2 id="about-title">About</h2>
+        </div>
+        <div>
+          <p>Foxy Music is an open-source local music player for Windows 11 and Android. Both apps use a shared Rust core and a React interface built with Tauri. Playlists are saved as M3U files in your music folder, so you can use them outside the app, too.</p>
+          <p><a href="https://github.com/FoxyCuteCore/Foxy-Music">Explore the source</a> &nbsp;&middot;&nbsp; <a href="https://github.com/FoxyCuteCore/Foxy-Music/blob/main/LICENSE">GPL-3.0 license</a></p>
+        </div>
+      </section>
+    </main>
+    <footer class="wrap"><span>Foxy Music</span><a href="#top">Back to top &uarr;</a></footer>
+  </body>
+</html>
