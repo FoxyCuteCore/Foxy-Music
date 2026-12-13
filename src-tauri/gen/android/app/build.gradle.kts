@@ -14,12 +14,9 @@ val tauriProperties = Properties().apply {
     }
 }
 
-val keystoreProperties = Properties().apply {
-    val propFile = rootProject.file("keystore.properties")
-    if (propFile.exists()) {
-        propFile.inputStream().use { load(it) }
-    }
-}
+val projectSigningFile = rootProject.file("keystore.properties")
+val signingFile = projectSigningFile.takeIf { it.exists() }
+    ?: File(System.getProperty("user.home"), ".android/foxy-music/keystore.properties")
 
 android {
     compileSdk = 37
@@ -33,13 +30,20 @@ android {
         versionName = tauriProperties.getProperty("tauri.android.versionName", "1.0")
     }
     signingConfigs {
-        // Release signing is optional: provide keystore.properties (see README) to sign APKs.
-        if (keystoreProperties.containsKey("storeFile")) {
+        if (signingFile.exists()) {
+            val properties = Properties().apply {
+                signingFile.inputStream().use { load(it) }
+            }
+            fun signingProperty(name: String) = properties.getProperty(name)?.takeIf { it.isNotBlank() }
+                ?: throw GradleException("Missing $name in $signingFile")
+
             create("release") {
-                storeFile = file(keystoreProperties.getProperty("storeFile"))
-                storePassword = keystoreProperties.getProperty("storePassword")
-                keyAlias = keystoreProperties.getProperty("keyAlias")
-                keyPassword = keystoreProperties.getProperty("keyPassword")
+                val path = signingProperty("storeFile")
+                // Keep existing project overrides relative to the app module.
+                storeFile = if (signingFile == projectSigningFile) file(path) else signingFile.parentFile.resolve(path)
+                storePassword = signingProperty("storePassword")
+                keyAlias = signingProperty("keyAlias")
+                keyPassword = signingProperty("keyPassword")
             }
         }
     }
@@ -89,6 +93,8 @@ rust {
 }
 
 dependencies {
+    implementation("androidx.media3:media3-exoplayer:1.11.1")
+    implementation("androidx.media3:media3-session:1.11.1")
     implementation("androidx.webkit:webkit:1.14.0")
     implementation("androidx.appcompat:appcompat:1.7.1")
     implementation("androidx.activity:activity-ktx:1.10.1")

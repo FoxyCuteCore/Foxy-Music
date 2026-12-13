@@ -10,7 +10,9 @@ import {
   type ReactNode,
 } from "react";
 import { api, errorMessage, fileUrl, type Song } from "../api";
+import { AndroidPlayer } from "../audio/androidPlayer";
 import { EqualizerEngine } from "../audio/equalizer";
+import { bindPlayerWidget } from "../audio/playerWidget";
 import { collectionName, shuffled } from "../utils/format";
 import { useApp } from "./AppContext";
 import { useAutoFlow } from "./useAutoFlow";
@@ -25,7 +27,7 @@ interface PlayerContextValue {
   playing: boolean;
   shuffle: boolean;
   repeat: RepeatMode;
-  audio: HTMLAudioElement;
+  audio: HTMLAudioElement | AndroidPlayer;
   playSongs: (songs: Song[], startIndex?: number, options?: { shuffle?: boolean }) => void;
   playNext: (songs: Song[]) => void;
   addToQueue: (songs: Song[]) => void;
@@ -55,6 +57,7 @@ interface ResumeState {
 export function PlayerProvider({ children }: { children: ReactNode }) {
   const { settings, updateSettings, notify } = useApp();
   const audio = useMemo(() => {
+    if (window.FoxyMusicPlayer) return new AndroidPlayer(window.FoxyMusicPlayer);
     const a = new Audio();
     a.preload = "auto";
     a.crossOrigin = "anonymous";
@@ -69,7 +72,9 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const originalQueue = useRef<Song[] | null>(null);
   const loadedPath = useRef<string | null>(null);
   const pendingSeek = useRef<number | null>(null);
-  const restored = useRef(false);
+  const [restored, setRestored] = useState(false);
+  const [connected, setConnected] = useState(!(audio instanceof AndroidPlayer));
+  const startQueue = useRef(false);
   const autoplay = useRef(false);
   const errorCount = useRef(0);
 
@@ -79,12 +84,39 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const stateRef = useRef({ queue, index, repeat });
   stateRef.current = { queue, index, repeat };
 
+  useEffect(() => {
+    if (!(audio instanceof AndroidPlayer)) return;
+    let counted: Song | undefined;
+    return audio.connect(
+      (session) => {
+        setConnected(true);
+        if (!session.queue.length || startQueue.current) return;
+        setQueue(session.queue);
+        setIndex(session.index);
+        setShuffle(session.shuffle);
+        setRepeat(session.repeat);
+        if (session.audible) counted = session.queue[session.index];
+      },
+      (state) => {
+        if (startQueue.current) return;
+        const song = stateRef.current.queue[state.index];
+        if (song) setIndex(state.index);
+        setPlaying(state.playing);
+        if (song && state.audible && counted !== song) {
+          counted = song;
+          api.recordPlay(song.id).catch((e) => notify(errorMessage(e), "error"));
+        }
+      },
+      (message) => notify(message, "error"),
+    );
+  }, [audio, notify]);
+
   // Restore last session.
   useEffect(() => {
-    if (!settings || restored.current) return;
-    restored.current = true;
+    if (!settings || restored || !connected) return;
+    setRestored(true);
     audio.volume = settings.volume;
-    if (!settings.resumePlayback) return;
+    if (!settings.resumePlayback || stateRef.current.queue.length) return;
     try {
       const raw = localStorage.getItem(RESUME_KEY);
       if (!raw) return;
@@ -99,10 +131,26 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     } catch {
       /* ignore corrupt state */
     }
-  }, [settings, audio]);
+  }, [settings, audio, restored, connected]);
+
+  const eqSettings = settings?.equalizer;
+  const gapless = settings?.gapless;
+  const resumePlayback = settings?.resumePlayback;
+  useEffect(() => {
+    if (!restored || !eqSettings || !(audio instanceof AndroidPlayer)) return;
+    audio.configure({ gapless: !!gapless, equalizer: eqSettings, resumePlayback: !!resumePlayback, shuffle, repeat });
+  }, [audio, restored, gapless, eqSettings, resumePlayback, shuffle, repeat]);
+
+  useEffect(() => {
+    if (!restored || !(audio instanceof AndroidPlayer)) return;
+    audio.setQueue(queue, index, startQueue.current, pendingSeek.current ?? 0);
+    startQueue.current = false;
+    pendingSeek.current = null;
+  }, [audio, restored, queue, index]);
 
   // Load the current track when it changes.
   useEffect(() => {
+    if (audio instanceof AndroidPlayer) return;
     if (!current) {
       if (loadedPath.current || audio.getAttribute("src")) {
         audio.pause();
@@ -127,16 +175,15 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   }, [current, audio, eq]);
 
   // Equalizer: the Web Audio graph is only attached once the EQ is first enabled.
-  const eqSettings = settings?.equalizer;
   useEffect(() => {
-    if (!eqSettings) return;
+    if (!eqSettings || audio instanceof AndroidPlayer) return;
     if (eqSettings.enabled) eq.attach(audio);
     eq.apply(eqSettings.enabled, eqSettings.preamp, eqSettings.gains, eqSettings.bassBoost);
   }, [eqSettings, eq, audio]);
 
   // Persist session.
   useEffect(() => {
-    if (!settings?.resumePlayback) return;
+    if (!restored || !settings?.resumePlayback) return;
     const save = () => {
       const s: ResumeState = { queue, index, position: audio.currentTime || 0, shuffle, repeat };
       try {
@@ -152,9 +199,10 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       window.clearInterval(id);
       window.removeEventListener("beforeunload", save);
     };
-  }, [queue, index, shuffle, repeat, audio, settings?.resumePlayback]);
+  }, [queue, index, shuffle, repeat, audio, restored, settings?.resumePlayback]);
 
   const playIndex = useCallback((i: number) => {
+    if (audio instanceof AndroidPlayer) return audio.jump(i);
     autoplay.current = true;
     if (stateRef.current.queue[i]?.path === loadedPath.current) {
       audio.currentTime = 0;
@@ -168,7 +216,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       const { queue: q, index: i, repeat: r } = stateRef.current;
       if (!q.length) return;
       autoplay.current = true;
-      if (fromEnded && r === "one") {
+      if (fromEnded && r === "one" && !(audio instanceof AndroidPlayer)) {
         audio.currentTime = 0;
         audio.play().catch(() => undefined);
         return;
@@ -185,6 +233,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
   // Audio element events.
   useEffect(() => {
+    if (audio instanceof AndroidPlayer) return;
     const onPlay = () => setPlaying(true);
     const onPause = () => setPlaying(false);
     const onEnded = () => next(true);
@@ -214,7 +263,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
   // Count a play once per loaded track after it actually starts.
   useEffect(() => {
-    if (!current) return;
+    if (!current || audio instanceof AndroidPlayer) return;
     const id = current.id;
     const onPlaying = () => {
       api.recordPlay(id).catch(() => undefined);
@@ -225,7 +274,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
   // Warm up the next track for near-gapless transitions.
   useEffect(() => {
-    if (!settings?.gapless) return;
+    if (!settings?.gapless || audio instanceof AndroidPlayer) return;
     const upcoming = queue[index + 1];
     if (!upcoming) return;
     const pre = new Audio();
@@ -234,7 +283,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     return () => {
       pre.removeAttribute("src");
     };
-  }, [queue, index, settings?.gapless]);
+  }, [queue, index, settings?.gapless, audio]);
 
   const playSongs = useCallback(
     (songs: Song[], startIndex = 0, options?: { shuffle?: boolean }) => {
@@ -254,7 +303,9 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         setShuffle(false);
       }
       const target = q[start];
-      if (loadedPath.current === target.path) {
+      if (audio instanceof AndroidPlayer) {
+        startQueue.current = true;
+      } else if (loadedPath.current === target.path) {
         audio.currentTime = 0;
         void audio.play().catch(() => undefined);
       }
@@ -307,6 +358,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   );
 
   const toggle = useCallback(() => {
+    if (audio instanceof AndroidPlayer) return audio.toggle();
     if (!audio.getAttribute("src")) return;
     eq.resume();
     if (audio.paused) {
@@ -370,7 +422,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
   // Media Session integration (OS media controls, lock screen, keyboard media keys).
   useEffect(() => {
-    if (!("mediaSession" in navigator)) return;
+    if (audio instanceof AndroidPlayer || !("mediaSession" in navigator)) return;
     const ms = navigator.mediaSession;
     if (current) {
       const art = fileUrl(current.coverPath);
@@ -398,8 +450,20 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   }, [current, toggle, next, previous, seek, audio]);
 
   useEffect(() => {
-    if ("mediaSession" in navigator) navigator.mediaSession.playbackState = playing ? "playing" : "paused";
-  }, [playing]);
+    if (!(audio instanceof AndroidPlayer) && "mediaSession" in navigator) {
+      navigator.mediaSession.playbackState = playing ? "playing" : "paused";
+    }
+  }, [audio, playing]);
+
+  useEffect(() => {
+    if (!restored || audio instanceof AndroidPlayer || !window.FoxyMusicWidget) return;
+    return bindPlayerWidget(window.FoxyMusicWidget, current, playing, !!settings?.resumePlayback, {
+      previous,
+      play: () => { if (audio.paused) toggle(); },
+      pause: () => audio.pause(),
+      next: () => next(),
+    });
+  }, [restored, current, playing, settings?.resumePlayback, previous, audio, toggle, next]);
 
   const autoFlow = useAutoFlow(queue, index, setQueue, playSongs);
   const value = useMemo<PlayerContextValue>(

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { collectionName, decodeKey, encodeKey, formatBytes, formatDuration, formatTotalDuration, plural, shuffled } from "./format";
-import { albumRoute } from "./routes";
+import { albumRoute, artistRoute } from "./routes";
 
 describe("format", () => {
   it("title cases external collection names without losing punctuation", () => {
@@ -33,5 +33,6 @@ describe("format", () => {
     const name = "AC/DC: Back in Black #1 100%";
     expect(decodeKey(encodeKey(name))).toBe(name);
     expect(albumRoute("A/B", "C?D")).toBe("/albums/C%3FD/A%2FB");
+    expect(artistRoute("AC/DC")).toBe("/artists/AC%2FDC");
   });
 });

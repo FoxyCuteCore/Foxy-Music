@@ -4,6 +4,7 @@ import SkipNextRounded from "@mui/icons-material/SkipNextRounded";
 import { Box, ButtonBase, IconButton, LinearProgress, Paper, Typography, useMediaQuery, useTheme } from "@mui/material";
 import type { ReactNode } from "react";
 import { usePlaybackTime, usePlayer } from "../context/PlayerContext";
+import ArtistAlbumLinks from "./ArtistAlbumLinks";
 import CoverArt from "./CoverArt";
 import PlayerControls, { VolumeControl } from "./PlayerControls";
 import SeekBar from "./SeekBar";
@@ -26,21 +27,19 @@ export default function MiniPlayer({ onExpand, queueToggle }: { onExpand: () => 
   if (!desktop && !current) return null;
 
   const info = current && (
-    <ButtonBase
-      onClick={onExpand}
-      aria-label="Open now playing"
-      sx={{ display: "flex", alignItems: "center", gap: 1.5, minWidth: 0, flex: 1, justifyContent: "flex-start", borderRadius: 2, textAlign: "left" }}
-    >
+    <Box sx={{ position: "relative", display: "flex", alignItems: "center", gap: 1.5, minWidth: 0, flex: 1 }}>
+      <ButtonBase onClick={onExpand} aria-label="Open now playing" sx={{ position: "absolute", inset: 0, borderRadius: 2 }} />
       <CoverArt path={current.coverPath} size={desktop ? 56 : 44} />
-      <Box sx={{ minWidth: 0 }}>
+      {/* Links can't nest inside the button, so they're lifted above its overlay instead. */}
+      <Box sx={{ minWidth: 0, "& a": { position: "relative" } }}>
         <Typography variant="subtitle2" noWrap>
           {current.title}
         </Typography>
         <Typography variant="body2" color="text.secondary" noWrap>
-          {current.artist}
+          <ArtistAlbumLinks song={current} />
         </Typography>
       </Box>
-    </ButtonBase>
+    </Box>
   );
 
   if (!desktop) {

@@ -60,12 +60,29 @@ impl Default for AutoFlowSettings {
     }
 }
 
+#[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum DarkTheme {
+    Blackout,
+    Blueprint,
+    Velvet,
+    Canopy,
+    Ember,
+    DeepCurrent,
+    Phosphor,
+    Moonstone,
+    #[default]
+    #[serde(other)]
+    Material,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Settings {
     pub music_folder: Option<String>,
     /// `system`, `light` or `dark`.
     pub theme_mode: String,
+    pub dark_theme: DarkTheme,
     /// Material 3 seed colour (hex).
     pub accent_color: String,
     pub scan_on_startup: bool,
@@ -81,6 +98,7 @@ impl Default for Settings {
         Self {
             music_folder: None,
             theme_mode: "system".into(),
+            dark_theme: DarkTheme::default(),
             accent_color: "#ff7a3d".into(),
             scan_on_startup: true,
             resume_playback: true,
@@ -185,6 +203,8 @@ mod tests {
         assert_eq!(load(&path), Settings::default());
         let mut s = Settings::default();
         s.music_folder = Some("/music".into());
+        s.dark_theme = DarkTheme::DeepCurrent;
+        s.accent_color = "#713b9c".into();
         s.equalizer.gains = vec![20.0, -20.0];
         s.auto_flow.artists = Some(vec!["Selected artist".into()]);
         s.auto_flow.genres = Some(vec![]);
@@ -203,10 +223,21 @@ mod tests {
         std::fs::write(&path, r#"{"themeMode":"dark","equalizer":{"enabled":true}}"#).unwrap();
         let s = load(&path);
         assert_eq!(s.theme_mode, "dark");
+        assert_eq!(s.dark_theme, DarkTheme::Material);
         assert!(s.equalizer.enabled);
         assert_eq!(s.equalizer.gains.len(), EQ_BANDS);
         assert!(s.scan_on_startup);
         assert_eq!(s.auto_flow, AutoFlowSettings::default());
+    }
+
+    #[test]
+    fn unknown_dark_theme_preserves_other_preferences() {
+        let s: Settings = serde_json::from_str(
+            r##"{"darkTheme":"retired","themeMode":"light","accentColor":"#718abc"}"##,
+        ).unwrap();
+        assert_eq!(s.dark_theme, DarkTheme::Material);
+        assert_eq!(s.theme_mode, "light");
+        assert_eq!(s.accent_color, "#718abc");
     }
 
     #[test]

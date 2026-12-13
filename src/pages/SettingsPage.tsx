@@ -1,4 +1,5 @@
 import CheckRounded from "@mui/icons-material/CheckRounded";
+import CheckBoxRounded from "@mui/icons-material/CheckBoxRounded";
 import DarkModeRounded from "@mui/icons-material/DarkModeRounded";
 import FolderOpenRounded from "@mui/icons-material/FolderOpenRounded";
 import LightModeRounded from "@mui/icons-material/LightModeRounded";
@@ -17,6 +18,7 @@ import {
   List,
   ListItem,
   ListItemText,
+  MenuItem,
   Stack,
   Switch,
   TextField,
@@ -32,6 +34,7 @@ import Equalizer from "../components/Equalizer";
 import LoadingState from "../components/LoadingState";
 import PageHeader from "../components/PageHeader";
 import { useApp } from "../context/AppContext";
+import { DARK_THEMES, type DarkThemeId } from "../darkThemes";
 
 const ACCENTS = ["#ff7a3d", "#e8435a", "#d0468e", "#8e5cd9", "#4c6fdc", "#2196c4", "#00a383", "#5c9e31", "#c9a100", "#7d7d7d"];
 
@@ -53,6 +56,65 @@ function ToggleRow({ title, subtitle, checked, onChange }: { title: string; subt
     <ListItem disableGutters secondaryAction={<Switch edge="end" checked={checked} onChange={(e) => onChange(e.target.checked)} slotProps={{ input: { "aria-label": title } }} />}>
       <ListItemText primary={title} secondary={subtitle} sx={{ pr: 8 }} />
     </ListItem>
+  );
+}
+
+const batteryStatus = {
+  restricted: "Android restricts background activity. This can interrupt playback.",
+  optimized: "Battery usage is optimized, not unrestricted. Android may limit background playback.",
+  exempt: "Unrestricted battery usage is enabled.",
+  unavailable: "Open Android Settings, then Apps, Foxy Music and Battery to check background usage.",
+  "open-failed": "Could not open battery settings. Open Android Settings, then Apps, Foxy Music and Battery.",
+};
+
+export function BackgroundBattery() {
+  const channel = window.FoxyMusicBattery;
+  const [status, setStatus] = useState<keyof typeof batteryStatus | null>(channel ? null : "unavailable");
+  const check = () => {
+    channel?.postMessage("check-and-open");
+  };
+
+  useEffect(() => {
+    if (!channel) return;
+    channel.onmessage = ({ data }) => {
+      if (data === "restricted" || data === "optimized" || data === "exempt" || data === "unavailable" || data === "open-failed") {
+        setStatus(data);
+      }
+    };
+    channel.postMessage("check");
+    return () => {
+      channel.onmessage = null;
+      channel.postMessage("disconnect");
+    };
+  }, [channel]);
+
+  return (
+    <>
+      <Divider sx={{ my: 2 }} />
+      <Typography variant="subtitle1">Background battery usage</Typography>
+      <Typography variant="body2" color="text.secondary" role="status">
+        {status ? batteryStatus[status] : "Checking battery settings…"}
+      </Typography>
+      {channel && (
+        <>
+          <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+            Check battery usage to open Android's battery settings if needed, then choose Unrestricted
+            or allow background usage. If App info opens, select Battery. This can use more battery.
+          </Typography>
+          <Stack direction="row" sx={{ gap: 1, flexWrap: "wrap", mt: 1.5 }}>
+            <Button
+              variant="outlined"
+              color={status === "exempt" ? "success" : "primary"}
+              startIcon={status === "exempt" ? <CheckBoxRounded /> : <RefreshRounded />}
+              onClick={check}
+            >
+              {status === "exempt" ? "Battery usage unrestricted" : "Check battery usage"}
+            </Button>
+            <Button onClick={() => channel.postMessage("open")}>Open battery settings</Button>
+          </Stack>
+        </>
+      )}
+    </>
   );
 }
 
@@ -137,10 +199,11 @@ export default function SettingsPage() {
 
       <Section title="Appearance">
         <Typography variant="subtitle1" sx={{ mt: 1, mb: 1 }}>
-          Theme
+          Appearance mode
         </Typography>
         <ToggleButtonGroup
           exclusive
+          aria-label="Appearance mode"
           value={settings.themeMode}
           onChange={(_, v: ThemeMode | null) => v && patch({ themeMode: v })}
           sx={{ mb: 3, "& .MuiToggleButton-root": { px: 2, borderRadius: 5, gap: 1 }, "& .Mui-selected": { bgcolor: `${theme.m3.secondaryContainer} !important`, color: `${theme.m3.onSecondaryContainer} !important` } }}
@@ -149,6 +212,32 @@ export default function SettingsPage() {
           <ToggleButton value="light"><LightModeRounded fontSize="small" />Light</ToggleButton>
           <ToggleButton value="dark"><DarkModeRounded fontSize="small" />Dark</ToggleButton>
         </ToggleButtonGroup>
+        <Box sx={{ mb: 3 }}>
+          <TextField
+            select
+            id="dark-theme"
+            label="Dark theme"
+            size="small"
+            value={settings.darkTheme}
+            onChange={(e) => patch({ darkTheme: e.target.value as DarkThemeId })}
+            helperText={theme.palette.mode === "dark"
+              ? "Changes the background and panels, not your accent color."
+              : "Used in Dark mode and when System switches to dark. Your accent stays the same."}
+            sx={{ width: "100%", maxWidth: 420 }}
+          >
+            <MenuItem value="material">Material (original)</MenuItem>
+            {DARK_THEMES.map(({ id, name, description }) => (
+              <MenuItem key={id} value={id}>
+                <Box>
+                  {name}
+                  <Typography component="span" variant="caption" color="text.secondary" sx={{ display: "block", whiteSpace: "normal" }}>
+                    {description}
+                  </Typography>
+                </Box>
+              </MenuItem>
+            ))}
+          </TextField>
+        </Box>
         <Typography variant="subtitle1" sx={{ mb: 1 }}>
           Accent color
         </Typography>
@@ -183,6 +272,7 @@ export default function SettingsPage() {
           <ToggleRow title="Resume playback" subtitle="Restore the queue and position when the app starts" checked={settings.resumePlayback} onChange={(v) => patch({ resumePlayback: v })} />
           <ToggleRow title="Gapless playback" subtitle="Preload the next song for smoother transitions" checked={settings.gapless} onChange={(v) => patch({ gapless: v })} />
         </List>
+        {appInfo?.platform === "android" && <BackgroundBattery />}
       </Section>
 
       <Section id="equalizer" title="Sound">

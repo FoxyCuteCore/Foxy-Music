@@ -67,6 +67,7 @@ pub fn run() {
             commands::get_album_songs,
             commands::get_genres,
             commands::get_genre_songs,
+            commands::get_artist_songs,
             commands::get_home,
             commands::record_play,
             commands::get_song_tags,

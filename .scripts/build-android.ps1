@@ -84,15 +84,14 @@ try {
     Write-Host 'Building the Android release APK...'
     Invoke-CommandChecked $npm $buildArguments
 
-    $apkDirectory = Join-Path $repoRoot 'src-tauri\gen\android\app\build\outputs\apk'
-    $apkFiles = @(Get-ChildItem $apkDirectory -Filter '*.apk' -File -Recurse -ErrorAction SilentlyContinue)
+    $apkDirectory = Join-Path $repoRoot 'src-tauri\gen\android\app\build\outputs\apk\universal\release'
+    $apkFiles = @(Get-ChildItem $apkDirectory -Filter '*.apk' -File)
     if ($apkFiles.Count -eq 0) {
         throw 'The build completed without producing an APK.'
     }
 
-    $keystoreProperties = Join-Path $repoRoot 'src-tauri\gen\android\keystore.properties'
-    if (-not (Test-Path $keystoreProperties -PathType Leaf)) {
-        Write-Warning 'No keystore.properties was found; the release APK may be unsigned.'
+    if ($apkFiles.Name -like '*-unsigned.apk') {
+        Write-Warning 'Unsigned APK. Restore your signing files or run .\.scripts\setup-android-signing.ps1 for a new app.'
     }
 
     Write-Host ''

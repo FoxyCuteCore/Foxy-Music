@@ -9,6 +9,7 @@ import { AppProvider, useApp } from "./context/AppContext";
 import { PlayerProvider } from "./context/PlayerContext";
 import AlbumDetailPage from "./pages/AlbumDetailPage";
 import AlbumsPage from "./pages/AlbumsPage";
+import ArtistDetailPage from "./pages/ArtistDetailPage";
 import GenreDetailPage from "./pages/GenreDetailPage";
 import GenresPage from "./pages/GenresPage";
 import HomePage from "./pages/HomePage";
@@ -27,7 +28,8 @@ function M3Theme({ children }: { children: ReactNode }) {
   const mode = settings?.themeMode ?? "system";
   const dark = mode === "dark" || (mode === "system" && prefersDark);
   const accent = settings?.accentColor ?? "#ff7a3d";
-  const theme = useMemo(() => buildTheme(accent, dark), [accent, dark]);
+  const darkTheme = settings?.darkTheme;
+  const theme = useMemo(() => buildTheme(accent, dark, darkTheme), [accent, dark, darkTheme]);
   return (
     <ThemeProvider theme={theme}>
       <CssBaseline enableColorScheme />
@@ -50,6 +52,7 @@ export default function App() {
                   <Route path="/songs" element={<SongsPage />} />
                   <Route path="/albums" element={<AlbumsPage />} />
                   <Route path="/albums/:artist/:album" element={<AlbumDetailPage />} />
+                  <Route path="/artists/:artist" element={<ArtistDetailPage />} />
                   <Route path="/genres" element={<GenresPage />} />
                   <Route path="/genres/:genre" element={<GenreDetailPage />} />
                   <Route path="/playlists" element={<PlaylistsPage />} />

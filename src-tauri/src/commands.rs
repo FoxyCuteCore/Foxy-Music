@@ -194,6 +194,11 @@ pub async fn get_genre_songs(state: State<'_, AppState>, genre: String) -> AppRe
 }
 
 #[tauri::command]
+pub async fn get_artist_songs(state: State<'_, AppState>, artist: String) -> AppResult<Vec<Song>> {
+    state.with_db(|c| db::get_artist_songs(c, &artist))
+}
+
+#[tauri::command]
 pub async fn get_home(state: State<'_, AppState>) -> AppResult<HomeData> {
     state.with_db(db::get_home)
 }

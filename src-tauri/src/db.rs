@@ -445,6 +445,20 @@ pub fn get_genre_songs(conn: &Connection, genre: &str) -> AppResult<Vec<Song>> {
     )
 }
 
+/// Songs credited to the artist plus songs released under them as the album artist (guest tracks).
+pub fn get_artist_songs(conn: &Connection, artist: &str) -> AppResult<Vec<Song>> {
+    query_songs(
+        conn,
+        &format!(
+            "SELECT {SONG_COLUMNS} FROM songs
+             WHERE collection_key(artist) = ?1 OR collection_key(album_artist) = ?1
+             ORDER BY album COLLATE NOCASE, album_artist COLLATE NOCASE, disc_number, track_number,
+                      title COLLATE NOCASE"
+        ),
+        params![collection_key(artist)],
+    )
+}
+
 pub fn record_play(conn: &Connection, id: i64) -> AppResult<()> {
     conn.execute(
         "UPDATE songs SET play_count = play_count + 1, last_played = ?2 WHERE id = ?1",
@@ -618,6 +632,33 @@ mod tests {
         assert_eq!(get_genre_songs(&conn, "synth/pop").unwrap().len(), 3);
         let q = SongQuery { search: Some("TÉ (".into()), ..Default::default() };
         assert_eq!(get_songs(&conn, &q).unwrap().len(), 3);
+    }
+
+    #[test]
+    fn artist_songs_match_credit_or_album_artist_exactly_ignoring_case() {
+        let conn = memory_db();
+        upsert_song(&conn, &meta("/m/1.mp3", "Second", "Foxy", "Beta", "", 2)).unwrap();
+        upsert_song(&conn, &meta("/m/2.mp3", "First", "FOXY", "Beta", "", 1)).unwrap();
+        let mut guest = meta("/m/3.mp3", "Guest", "Kit", "Alpha", "", 1);
+        guest.album_artist = "foxy".into();
+        upsert_song(&conn, &guest).unwrap();
+        let mut duet = meta("/m/4.mp3", "Duet", "Foxy, Kit", "Gamma", "", 1);
+        duet.album_artist = "Foxy".into();
+        upsert_song(&conn, &duet).unwrap();
+        upsert_song(&conn, &meta("/m/5.mp3", "Other", "Someone", "Delta", "", 1)).unwrap();
+
+        let titles = |artist: &str| -> Vec<String> {
+            get_artist_songs(&conn, artist)
+                .unwrap()
+                .into_iter()
+                .map(|song| song.meta.title)
+                .collect()
+        };
+        assert_eq!(titles("fOxY"), ["Guest", "First", "Second", "Duet"]);
+        assert_eq!(titles("Kit"), ["Guest"]);
+        assert_eq!(titles("foxy, KIT"), ["Duet"]);
+        assert!(titles("Fox").is_empty());
+        assert!(titles("%").is_empty());
     }
 
     #[test]

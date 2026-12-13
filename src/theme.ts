@@ -4,8 +4,10 @@ import {
   Hct,
   MaterialDynamicColors as C,
   SchemeTonalSpot,
+  TonalPalette,
 } from "@material/material-color-utilities";
 import { createTheme, type Theme } from "@mui/material/styles";
+import { DARK_THEMES, type DarkThemeId } from "./darkThemes";
 
 export interface M3Colors {
   primary: string;
@@ -84,8 +86,26 @@ export function m3Colors(seed: string, dark: boolean): M3Colors {
 }
 
 /** Maps an M3 scheme onto an MUI theme with M3 shapes, typography and component styles. */
-export function buildTheme(seed: string, dark: boolean): Theme {
+export function buildTheme(seed: string, dark: boolean, darkTheme: DarkThemeId = "material"): Theme {
   const m3 = m3Colors(seed, dark);
+  const preset = dark ? DARK_THEMES.find(({ id }) => id === darkTheme) : undefined;
+  if (preset) {
+    const palette = TonalPalette.fromInt(argbFromHex(preset.tint));
+    const tone = (value: number) => hexFromArgb(palette.tone(value));
+    const base = preset.baseTone;
+    m3.surfaceContainerLowest = tone(Math.max(0, base - 3));
+    m3.surface = tone(base);
+    m3.surfaceContainerLow = tone(base + 3);
+    m3.surfaceContainer = tone(base + 6);
+    m3.surfaceContainerHigh = tone(base + 9);
+    m3.surfaceContainerHighest = tone(base + 13);
+    m3.onSurface = tone(93);
+    m3.onSurfaceVariant = tone(80);
+    m3.outline = tone(63);
+    m3.outlineVariant = tone(34);
+    m3.inverseSurface = tone(90);
+    m3.inverseOnSurface = tone(18);
+  }
   return createTheme({
     m3,
     palette: {
@@ -109,6 +129,7 @@ export function buildTheme(seed: string, dark: boolean): Theme {
       MuiCssBaseline: {
         styleOverrides: {
           body: { backgroundColor: m3.surface, overscrollBehavior: "none" },
+          ...(preset && { main: { backgroundImage: preset.backdrop } }),
           "*::-webkit-scrollbar": { width: 10, height: 10 },
           "*::-webkit-scrollbar-thumb": {
             backgroundColor: m3.outlineVariant,
@@ -136,7 +157,13 @@ export function buildTheme(seed: string, dark: boolean): Theme {
       MuiPaper: { styleOverrides: { root: { backgroundImage: "none" } } },
       MuiCard: {
         defaultProps: { elevation: 0 },
-        styleOverrides: { root: { borderRadius: 16, backgroundColor: m3.surfaceContainerLow } },
+        styleOverrides: {
+          root: {
+            borderRadius: preset?.cardRadius ?? 16,
+            backgroundColor: preset ? m3.surfaceContainer : m3.surfaceContainerLow,
+            ...(preset && { border: `1px solid ${m3.outlineVariant}` }),
+          },
+        },
       },
       MuiDialog: {
         styleOverrides: {

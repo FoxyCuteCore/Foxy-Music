@@ -11,7 +11,7 @@ library, tagging, playlist and file-writing logic lives in a shared Rust core.
   (ID3v1/v2, Vorbis comments, MP4 atoms, APE, RIFF INFO…) and stores the song info, cover art and
   file path in a SQLite database that powers every page.
   Supported formats: `mp3, flac, m4a, m4b, mp4, aac, alac, ogg, oga, opus, wav, aif(f), wma, ape, wv, mpc, spx, webm, dsf`
-  (playback depends on the platform webview's codecs).
+  (playback depends on the platform's codecs).
 - **Rescan** button in the top bar (incremental) plus a full rescan in Settings; optional scan on startup.
 - **Home** with suggested songs, recently added, recently played, most played and albums to explore.
 - **Songs**, **Albums**, **Genres** pages with filtering and sorting. Album and genre names are
@@ -32,9 +32,20 @@ library, tagging, playlist and file-writing logic lives in a shared Rust core.
   **Genre** searches Deezer using the current title and artist. A match replaces the genre in
   the editor; choose **Save** to write it to the file and library.
 - **Player** – queue, shuffle, repeat, gapless pre-loading, resume on launch, media keys/lock-screen
-  controls (Media Session), full-screen Now Playing view. On desktop, the queue button at the
-  bottom right of the player opens a right-hand pane that stays docked as you browse; press it
-  again to close it. On mobile, open the Queue page from Now Playing or the navigation drawer.
+  controls (Media Session), full-screen Now Playing view. The artist and album shown in the bottom
+  player and in Now Playing are links: the artist opens a page listing their songs (tracks credited
+  to them plus tracks on their albums) and the album opens its album page. On desktop, the queue
+  button at the bottom right of the player opens a right-hand pane that stays docked as you
+  browse; press it again to close it. On mobile, open the Queue page from Now Playing or the
+  navigation drawer.
+- **Android background playback** – music and queued tracks continue in a Media3 foreground
+  service when you switch apps, lock the screen or dismiss the player from Recents. Use the
+  notification, lock screen or widget to control playback. Reopening Foxy Music reconnects
+  to the active session even if **Resume playback** is off.
+- **Android home screen widget** – long-press the home screen, open **Widgets** and add
+  **Foxy Music player**. Resize it horizontally or vertically. It shows the song, artist and
+  album over the cover art, with previous, play/pause and next controls. Tap the artwork to
+  open Foxy Music. When no song is selected, tap the widget to choose one.
 - **Auto Flow** – choose genres, albums and artists, then select **Start Auto Flow** to replace
   the entire queue and begin playing a matching song. It keeps 10 upcoming songs by default,
   topping up after playback advances or you jump ahead. Artist Spacing defaults
@@ -42,7 +53,11 @@ library, tagging, playlist and file-writing logic lives in a shared Rust core.
   every rule, the queue stays shorter rather than repeating too soon. Filters and settings
   are saved; **Stop Auto Flow** stops future additions without clearing the queue.
 - **Equalizer** – 10-band graphic EQ with presets, a live response curve, preamp and bass boost.
-- **Material 3** dynamic colour theme (light/dark/system + accent colour) with Material icons (rounded/outlined).
+  Android maps the controls to the audio effects and bands available on the device.
+- **Appearance** – in **Settings → Appearance**, choose Light, Dark or System. The **Dark theme**
+  dropdown offers Blackout, Blueprint, Velvet, Canopy, Ember, Deep Current, Phosphor and Moonstone
+  alongside the original Material look. Your preset is used whenever dark mode is active; your
+  preset or custom accent colour is saved separately and still colours the controls in every theme.
 
 ## Project layout
 
@@ -103,6 +118,15 @@ Use `npm run android:dev -- --host <LAN-IP>` to use Wi-Fi instead.
 On first launch Android asks for **All files access** – it's needed to scan, tag and write music,
 downloads and playlists in your music folder (default `/storage/emulated/0/Music`).
 
+If playback stops in the background, go to **Settings → Playback → Check battery usage**.
+The button checks Android's current restrictions and opens Foxy Music's battery settings if
+usage is not unrestricted. Choose **Unrestricted** or allow background usage. On devices without
+a direct battery-settings page, it opens **App info** instead; select **Battery** there.
+When unrestricted usage is confirmed, the button shows a checked box and **Battery usage
+unrestricted** without opening settings. The status also refreshes when you return from Android
+Settings. **Open battery settings** remains available to change it manually. This is optional,
+can use more battery and does not override a force-stop or device-specific restrictions.
+
 ## Building installers
 
 ### Windows installer (NSIS `.exe` + `.msi`)
@@ -118,24 +142,39 @@ The installer downloads the WebView2 runtime if it is missing.
 
 ### Android APK
 
-From PowerShell, after the Android setup above:
+**For a new app only**, create a release key once in Windows PowerShell:
+
+```powershell
+.\.scripts\setup-android-signing.ps1
+```
+
+This creates `release.keystore` and `keystore.properties` in
+`%USERPROFILE%\.android\foxy-music`, accessible only to your Windows account.
+Back up **both files** securely outside the repository. Gradle reuses them for release
+APKs and app bundles, including after a fresh checkout. Debug builds keep the Android
+debug key. If the app has already shipped, restore the original key instead: Android
+won't accept an update signed with a different key.
+
+To use an existing key, create `src-tauri/gen/android/keystore.properties` (ignored
+by Git). This overrides the per-user configuration. Use an absolute path with
+forward slashes on Windows:
+
+```properties
+storeFile=C:/private/release.keystore
+storePassword=...
+keyAlias=...
+keyPassword=...
+```
+
+Build the APK from PowerShell after the Android setup above:
 
 ```powershell
 .\.scripts\build-android.ps1             # all ABIs
 .\.scripts\build-android.ps1 -Target aarch64  # just arm64 phones
 ```
 
-The APK is written to `src-tauri/gen/android/app/build/outputs/apk/`. To sign release builds,
-create `src-tauri/gen/android/keystore.properties` (ignored by git):
-
-```properties
-storeFile=/absolute/path/to/release.jks
-storePassword=...
-keyAlias=...
-keyPassword=...
-```
-
-Without it, the release APK is unsigned and must be signed with `apksigner` before installing.
+The APK is written to `src-tauri/gen/android/app/build/outputs/apk/universal/release/`.
+Without either signing configuration, the APK is unsigned and cannot be installed as-is.
 Both scripts run `npm ci` before building; pass `-SkipDependencyInstall` to reuse the current
 `node_modules` installation.
 
@@ -143,9 +182,11 @@ Both scripts run `npm ci` before building; pass `-SkipDependencyInstall` to reus
 
 `.github/workflows/build.yml` runs the tests and builds the Windows installers and the Android APK
 on every push/PR and uploads them as workflow artifacts. Pushing a `v*` tag also publishes a GitHub
-release. To sign the APK with your own key, add the repository secrets `ANDROID_KEYSTORE_BASE64`,
-`ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD`; otherwise CI signs it
-with a throwaway key.
+release. For matching local and CI signatures, configure these **GitHub Actions secrets**:
+`ANDROID_KEYSTORE_BASE64` (Base64 of the binary keystore), `ANDROID_KEYSTORE_PASSWORD`
+(`storePassword`), `ANDROID_KEY_ALIAS` (`keyAlias`) and `ANDROID_KEY_PASSWORD` (`keyPassword`).
+Tagged releases require all four. Pull requests and unconfigured non-tag builds use a
+temporary key, so those APKs cannot update a release installation.
 
 ## YouTube downloads
 

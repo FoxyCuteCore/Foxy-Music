@@ -1,4 +1,5 @@
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
+import type { DarkThemeId } from "./darkThemes";
 import { downloadYoutubeAudio, resolveYoutubeAudio, searchYoutube } from "./youtube";
 export type { YtTrack } from "./youtube";
 import type { YtTrack } from "./youtube";
@@ -74,6 +75,7 @@ export interface AutoFlowSettings {
 export interface Settings {
   musicFolder: string | null;
   themeMode: ThemeMode;
+  darkTheme: DarkThemeId;
   accentColor: string;
   scanOnStartup: boolean;
   resumePlayback: boolean;
@@ -174,6 +176,7 @@ export const api = {
     invoke<Song[]>("get_album_songs", { album, albumArtist }),
   getGenres: () => invoke<Genre[]>("get_genres"),
   getGenreSongs: (genre: string) => invoke<Song[]>("get_genre_songs", { genre }),
+  getArtistSongs: (artist: string) => invoke<Song[]>("get_artist_songs", { artist }),
   getHome: () => invoke<HomeData>("get_home"),
   recordPlay: (id: number) => invoke<void>("record_play", { id }),
 

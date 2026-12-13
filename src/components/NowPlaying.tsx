@@ -19,6 +19,7 @@ import { forwardRef, useEffect, type ReactElement, type Ref } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { fileUrl } from "../api";
 import { usePlayer } from "../context/PlayerContext";
+import ArtistAlbumLinks from "./ArtistAlbumLinks";
 import CoverArt from "./CoverArt";
 import { QueueDock, QueueToggle } from "./PlaybackQueue";
 import PlayerControls, { VolumeControl } from "./PlayerControls";
@@ -126,7 +127,7 @@ export default function NowPlaying({ open, onClose, queueOpen, onToggleQueue }: 
                       {current.title}
                     </Typography>
                     <Typography variant="body1" color="text.secondary" noWrap>
-                      {current.artist} • {current.album}
+                      <ArtistAlbumLinks song={current} onNavigate={onClose} />
                     </Typography>
                   </Box>
                   <IconButton aria-label="Add to playlist" onClick={() => openAddToPlaylist([current])}>
