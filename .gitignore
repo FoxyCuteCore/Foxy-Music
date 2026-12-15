@@ -168,4 +168,7 @@ dist-ssr
 !.vscode/tasks.json
 *.keystore
 *.jks
+*.p12
+*.pfx
 keystore.properties
+key.properties

@@ -1,6 +1,6 @@
 # Agent Changelog
 
-Updated: 2026-12-12
+Updated: 2026-12-13
 
 ## Current State Summary
 
@@ -12,6 +12,15 @@ service plays the queue independently of Tauri. Windows uses the WebView audio p
 No conflicting playback instructions remain in the README.
 
 ## Timeline
+
+### 2026-12-13 - CI Android signing (working tree)
+
+**What changed:** CI uses `android-actions/setup-android@v4`. v3 requested the removed SDK
+`tools` package, so every Android job failed before signing. `.scripts/set-android-ci-secrets.ps1`
+uploads the four `ANDROID_*` secrets from the signing file Gradle uses.
+
+**Agent impact:** `src-tauri/gen/android/keystore.properties.example` is the only tracked
+signing file. Keep `keystore.properties`, keystores and Base64 copies out of Git and logs.
 
 ### 2026-12-12 - Android playback service (working tree)
 
