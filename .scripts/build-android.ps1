@@ -2,7 +2,8 @@
 param(
     [ValidateSet('aarch64', 'armv7', 'i686', 'x86_64')]
     [string]$Target,
-    [switch]$SkipDependencyInstall
+    [switch]$SkipDependencyInstall,
+    [switch]$AppBundle
 )
 
 Set-StrictMode -Version Latest
@@ -69,20 +70,78 @@ if ($missingTargets.Count -gt 0) {
 }
 
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+if ($AppBundle) {
+    if ($Target -in @('armv7', 'i686')) {
+        throw 'Play Store bundles require 64-bit support. Omit -Target to build all ABIs, or select aarch64 or x86_64.'
+    }
+
+    $projectSigningFile = Join-Path $repoRoot 'src-tauri\gen\android\keystore.properties'
+    $userSigningFile = Join-Path $HOME '.android\foxy-music\keystore.properties'
+    if (-not (Test-Path -LiteralPath $projectSigningFile -PathType Leaf) -and
+        -not (Test-Path -LiteralPath $userSigningFile -PathType Leaf)) {
+        throw 'Play Store bundles must be signed. Restore your signing files or run .\.scripts\setup-android-signing.ps1 for a new app only.'
+    }
+
+    $javaHome = if ($env:JAVA_HOME) { $env:JAVA_HOME } else { "$env:ProgramFiles\Android\Android Studio\jbr" }
+    $jarsigner = Join-Path $javaHome 'bin\jarsigner.exe'
+    if (-not (Test-Path -LiteralPath $jarsigner -PathType Leaf)) {
+        $jarsigner = Get-RequiredCommand 'jarsigner.exe'
+    }
+}
+
+$previousCI = $env:CI
 Push-Location $repoRoot
 try {
+    # Tauri accepts only true/false, while CI environments commonly set CI=1.
+    if ($env:CI -and $env:CI -cnotin @('true', 'false')) {
+        $env:CI = 'true'
+    }
+
     if (-not $SkipDependencyInstall) {
         Write-Host 'Installing npm dependencies...'
         Invoke-CommandChecked $npm @('install', '--include=dev', '--no-save')
     }
 
-    $buildArguments = @('run', 'build:android')
+    $buildArguments = if ($AppBundle) {
+        @('run', 'tauri', '--', 'android', 'build', '--aab')
+    }
+    else {
+        @('run', 'build:android')
+    }
     if ($Target) {
-        $buildArguments += @('--', '--target', $Target)
+        if (-not $AppBundle) {
+            $buildArguments += '--'
+        }
+        $buildArguments += @('--target', $Target)
     }
 
-    Write-Host 'Building the Android release APK...'
+    $format = if ($AppBundle) { 'AAB' } else { 'APK' }
+    Write-Host "Building the Android release $format..."
     Invoke-CommandChecked $npm $buildArguments
+
+    if ($AppBundle) {
+        $bundleDirectory = Join-Path $repoRoot 'src-tauri\gen\android\app\build\outputs\bundle\universalRelease'
+        $bundleFiles = @(Get-ChildItem $bundleDirectory -Filter '*.aab' -File)
+        if ($bundleFiles.Count -eq 0) {
+            throw 'The build completed without producing an AAB.'
+        }
+
+        foreach ($bundle in $bundleFiles) {
+            # Android upload certificates are normally self-signed, so do not require a trusted CA.
+            $verification = @(& $jarsigner '-J-Duser.language=en' '-J-Duser.country=US' '-verify' '-strict' $bundle.FullName)
+            $verificationExit = $LASTEXITCODE
+            $verification | ForEach-Object { Write-Host $_ }
+            if ($verificationExit -notin @(0, 4) -or
+                -not ($verification -match '^jar verified[.,]')) {
+                throw "AAB signature verification failed: $($bundle.FullName)"
+            }
+        }
+
+        Write-Host ''
+        Write-Host 'Signed Android app bundles for Play Console:'
+        $bundleFiles | ForEach-Object { Write-Host "  $($_.FullName)" }
+        return
+    }
 
     $apkDirectory = Join-Path $repoRoot 'src-tauri\gen\android\app\build\outputs\apk\universal\release'
     $apkFiles = @(Get-ChildItem $apkDirectory -Filter '*.apk' -File)
@@ -101,5 +160,6 @@ try {
     }
 }
 finally {
+    $env:CI = $previousCI
     Pop-Location
 }

@@ -1,11 +1,11 @@
-package com.foxycutecore.foxymusic
+package com.foxycutecore.music.app
 
 import android.content.Context
 import android.content.Intent
 import androidx.media3.common.Player
 
 internal object WidgetPlayer {
-  const val ACTION = "com.foxycutecore.foxymusic.widget."
+  const val ACTION = BuildConfig.APPLICATION_ID + ".widget."
   var player: Player? = null
 
   fun send(context: Context, action: String) {
