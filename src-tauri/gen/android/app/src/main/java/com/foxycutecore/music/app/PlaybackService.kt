@@ -1,4 +1,4 @@
-package com.foxycutecore.foxymusic
+package com.foxycutecore.music.app
 
 import android.app.PendingIntent
 import android.os.Bundle

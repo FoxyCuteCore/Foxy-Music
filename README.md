@@ -144,18 +144,47 @@ can use more battery and does not override a force-stop or device-specific restr
 
 ## Building installers
 
-### Windows installer (NSIS `.exe` + `.msi`)
+### Windows installers (`.msi` + Microsoft Store `.exe`)
 
-On Windows 10/11:
+On Windows 10/11 with Node.js, Rust (MSVC) and the VBSCRIPT optional feature (the MSI toolchain
+needs it), run the script from PowerShell, or double-click `.scripts\build-windows.bat`:
 
 ```powershell
 .\.scripts\build-windows.ps1
 ```
 
-Installers are written to `src-tauri/target/release/bundle/nsis/` and `.../bundle/msi/`.
-The installer downloads the WebView2 runtime if it is missing.
+It compiles the app once and bundles two installers in `src-tauri/target/release/bundle/`:
+
+- `msi/Foxy Music_<version>_x64_en-US.msi` is the regular installer. It downloads the WebView2
+  runtime if it is missing.
+- `microsoft-store/Foxy Music_<version>_x64-store-setup.exe` is the Microsoft Store installer
+  (NSIS). It embeds the WebView2 runtime, which makes it about 290 MB, because the Store
+  requires an offline installer. Its settings are in `src-tauri/tauri.microsoftstore.conf.json`.
+
+The script skips `npm ci` when `node_modules` already matches `package-lock.json`; pass
+`-SkipDependencyInstall` to never reinstall. Windows cannot delete files that a running process
+has open, so a dev or preview server using `node_modules` makes `npm ci` fail with `EPERM`. The
+script lists those processes and asks before stopping them; pass `-StopDevServers` to stop them
+without asking. The `.bat` forwards its arguments to the script and waits for a key press at the
+end so a double-clicked window stays open (set `CI=true` to skip the wait, for example when
+starting it from PowerShell).
+
+To list the Store installer as an "EXE or MSI app", enter `/S` as its silent install argument
+(`/quiet` for the `.msi`). The Store only accepts code-signed installers, so set
+`certificateThumbprint`, `digestAlgorithm` and `timestampUrl` (or `signCommand`) under
+`bundle.windows` in `src-tauri/tauri.conf.json` before building. The script prints the signature
+status of both files. Tauri 2 cannot produce MSIX packages. `npm run build:windows`, which CI
+uses, builds the regular NSIS `.exe` and the `.msi` instead.
 
 ### Android APK
+
+The Android package name is `com.foxycutecore.music.app`. Android installs it as a
+separate app from builds with the previous package name; their private settings and
+library database do not carry over. The Windows app identity is unchanged.
+
+If this checkout built the old package, delete its ignored
+`src-tauri/gen/android/app/src/main/java/com/foxycutecore/foxymusic/generated/`
+directory before rebuilding. Tauri generates the Kotlin bridge under the new package.
 
 **For a new app only**, create a release key once in Windows PowerShell:
 
@@ -190,8 +219,32 @@ Build the APK from PowerShell after the Android setup above:
 
 The APK is written to `src-tauri/gen/android/app/build/outputs/apk/universal/release/`.
 Without either signing configuration, the APK is unsigned and cannot be installed as-is.
-Both scripts run `npm ci` before building; pass `-SkipDependencyInstall` to reuse the current
-`node_modules` installation.
+`build-android.ps1` runs `npm install --include=dev --no-save` before building; pass
+`-SkipDependencyInstall` to reuse the current `node_modules` installation.
+
+### Android Play Store app bundle (`.aab`)
+
+After the Android and release-signing setup above, double-click
+`.scripts\build-android-aab.bat`, or run it from any working directory:
+
+```powershell
+.\.scripts\build-android-aab.bat
+.\.scripts\build-android-aab.bat -SkipDependencyInstall
+```
+
+The launcher reuses `build-android.ps1 -AppBundle` to build a release AAB (not an APK)
+with all four ABIs and verify its JAR signature. Signing configuration is required;
+it will not report an unsigned bundle as successful. The output is in
+`src-tauri/gen/android/app/build/outputs/bundle/universalRelease/`.
+Arguments are forwarded to PowerShell; `-Target aarch64` builds only for arm64 phones.
+32-bit-only bundles are rejected. Set `CI=true` to skip the launcher's final key press.
+
+Upload the `.aab` to Google Play Console using Play App Signing. For an existing Play
+listing, use its registered upload key and keep the same application ID. Increase
+`version` in `src-tauri/tauri.conf.json` before each update (Tauri derives Android's
+version code from it), or set a higher `bundle.android.versionCode` explicitly.
+A signed build does not guarantee Play approval: complete the store listing and
+any required permission/policy declarations in Play Console.
 
 ### CI
 

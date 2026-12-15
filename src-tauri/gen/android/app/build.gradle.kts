@@ -20,10 +20,10 @@ val signingFile = projectSigningFile.takeIf { it.exists() }
 
 android {
     compileSdk = 37
-    namespace = "com.foxycutecore.foxymusic"
+    namespace = "com.foxycutecore.music.app"
     defaultConfig {
         manifestPlaceholders["usesCleartextTraffic"] = "false"
-        applicationId = "com.foxycutecore.foxymusic"
+        applicationId = "com.foxycutecore.music.app"
         minSdk = 26
         targetSdk = 37
         versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()
